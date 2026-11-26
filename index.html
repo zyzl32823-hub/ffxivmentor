@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>个人导随记录</title>
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem("ff14DiaryTheme")||"dark";}catch(e){document.documentElement.dataset.theme="dark";}</script>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script defer src="js/excel.js"></script>
+  <script defer src="js/main.js"></script>
+</head>
+<body>
+  <main class="page">
+    <div class="page-heading"><div><h1>个人导随记录</h1><p class="intro">欢迎您，战斗指导者</p></div><div class="theme-menu-wrap">
+      <button id="themeMenuButton" class="theme-menu-button" type="button" aria-label="切换主题" aria-haspopup="true" aria-expanded="false" title="切换主题"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.1a2.2 2.2 0 0 0 1.4-3.9 1.5 1.5 0 0 1 1-2.6H17a4 4 0 0 0 4-4c0-4.1-4-7.5-9-7.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7.5" cy="10" r="1" fill="currentColor"/><circle cx="10" cy="6.8" r="1" fill="currentColor"/><circle cx="15" cy="7.2" r="1" fill="currentColor"/><circle cx="17.3" cy="10.5" r="1" fill="currentColor"/></svg></button>
+      <div id="themeMenu" class="theme-menu" hidden role="group" aria-label="网页主题"><button type="button" data-theme-choice="dark">深色</button><button type="button" data-theme-choice="light">浅色</button><button type="button" data-theme-choice="white">透明白</button></div>
+    </div></div>
+
+    <details class="data-management" id="dataManagement">
+      <summary>数据管理与连接</summary>
+      <section class="panel management-panel">
+        <div class="actions">
+          <button id="restoreConnectionButton" type="button" disabled>恢复连接</button>
+          <button id="chooseProjectButton">选择项目文件夹</button>
+          <button id="reloadButton" disabled>重新读取</button>
+          <button id="clearCacheButton" type="button">清除缓存</button>
+        </div>
+        <div class="connection-info">
+          <span id="fileName">Excel：项目文件夹/data/</span>
+          <span id="projectFolderName">项目：未选择</span>
+          <span id="readStatus" class="status">未连接</span>
+          <span id="saveStatus" class="status">未保存</span>
+          <span id="lastSaved">上次保存：暂无</span>
+        </div>
+        <div id="summary" hidden></div><div id="warnings" hidden></div>
+        <table id="jobsTable" hidden><tbody></tbody></table>
+        <table id="dutiesTable" hidden><tbody></tbody></table>
+      </section>
+    </details>
+
+    <section class="panel entry-panel">
+      <div class="section-heading">
+        <h2>新增导随记录</h2>
+        <p id="nextCount" class="count-display">—</p>
+      </div>
+      <div class="compact-fields">
+        <div class="field date-field">
+          <label for="recordDate">日期</label>
+          <div class="date-row">
+            <input id="recordDate" type="text" placeholder="" autocomplete="off">
+            <button id="calendarButton" class="calendar-button" type="button" title="选择日期" aria-label="选择日期"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 3v4M16.5 3v4M4 9.5h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+            <input id="recordDatePicker" type="date" aria-label="从日历选择日期" tabindex="-1">
+          </div>
+        </div>
+        <div class="field job-field">
+          <label for="jobInput">职业</label>
+          <input id="jobInput" type="text" placeholder="" autocomplete="off">
+          <div id="jobCandidates" class="match-result" hidden></div>
+        </div>
+      </div>
+      <div class="field duty-field">
+        <label for="dutyInput">副本</label>
+        <input id="dutyInput" type="text" placeholder="" autocomplete="off">
+        <div id="dutyCandidates" class="match-result" hidden></div>
+      </div>
+      <div class="field">
+        <label for="commentInput">感言</label>
+        <textarea id="commentInput" rows="4" placeholder="记录这次导随的感想……"></textarea>
+      </div>
+      <div class="field image-field">
+        <label for="imageInput" class="image-picker-label">＋ 添加图片（可多选）<input id="imageInput" type="file" accept="image/*" multiple></label>
+        <div id="imageList" class="image-list">尚未添加图片</div>
+      </div>
+      <div class="actions form-actions">
+        <button id="saveRecordButton" type="button" disabled>保存</button>
+        <button id="clearFormButton" type="button" class="secondary-button">清空</button>
+      </div>
+      <p id="formMessage" class="hint">选择项目文件夹后，自动读取其中 data 文件夹里的 Excel。</p>
+      <div class="empty-record-entry" aria-label="添加空记录">
+        <label for="emptyRecordQuantity">空记录数量</label>
+        <input id="emptyRecordQuantity" type="number" min="1" max="500" value="1">
+        <button id="addEmptyRecordsButton" type="button" disabled>添加空记录</button>
+      </div>
+    </section>
+
+    <nav class="content-tabs" role="tablist" aria-label="导随记录与统计切换">
+      <button id="recordsTabButton" class="content-tab active" type="button" role="tab" aria-selected="true" aria-controls="historySection">导随记录</button>
+      <button id="statisticsTabButton" class="content-tab" type="button" role="tab" aria-selected="false" aria-controls="statisticsSection">统计</button>
+    </nav>
+    <section class="history-section" id="historySection" role="tabpanel" aria-labelledby="recordsTabButton">
+      <div class="history-heading">
+        <div><h2>以往的导随记录</h2><p id="recordTotal" class="hint">尚未读取记录</p></div>
+        <div class="history-controls">
+          <button id="historySortButton" type="button" class="sort-button" aria-label="切换记录排序">倒序 ↓</button>
+          <details class="history-tools" aria-label="记录筛选与搜索">
+            <summary>筛选</summary>
+            <div class="filter-grid">
+            <label>职能<select id="filterRole"><option value="">全部职能</option></select></label>
+            <label>职业<select id="filterJob"><option value="">全部职业</option></select></label>
+            <label>副本类型<select id="filterDutyType"><option value="">全部副本类型</option></select></label>
+            <label class="filter-image">图片<select id="filterImagePresence"><option value="">全部</option><option value="with">有图片</option><option value="without">无图片</option></select></label>
+            <label class="filter-search">关键词<input id="filterKeyword" type="search" placeholder="搜索副本名称或感言"></label>
+            <label>开始日期<span class="filter-date-control"><input id="filterDateFrom" type="text" autocomplete="off"><button id="filterDateFromButton" class="calendar-button filter-calendar-button" type="button" title="选择开始日期" aria-label="选择开始日期"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 3v4M16.5 3v4M4 9.5h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button><input id="filterDateFromPicker" class="filter-date-picker" type="date" tabindex="-1" aria-label="从日历选择开始日期"></span></label>
+            <label>结束日期<span class="filter-date-control"><input id="filterDateTo" type="text" autocomplete="off"><button id="filterDateToButton" class="calendar-button filter-calendar-button" type="button" title="选择结束日期" aria-label="选择结束日期"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 3v4M16.5 3v4M4 9.5h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button><input id="filterDateToPicker" class="filter-date-picker" type="date" tabindex="-1" aria-label="从日历选择结束日期"></span></label>
+            <label class="filter-empty-toggle"><input id="hideEmptyRecords" type="checkbox" checked>屏蔽空记录</label>
+                <button id="clearFiltersButton" type="button" class="filter-clear">清除筛选</button>            </div>
+          </details>
+          <div class="view-switch" role="group" aria-label="记录显示方式">
+            <button id="listViewButton" type="button" class="view-button active" aria-pressed="true">列表</button>
+            <button id="cardViewButton" type="button" class="view-button" aria-pressed="false">卡片</button>
+          </div>
+          <button id="recordRoleColorButton" class="record-role-color-button" type="button" aria-pressed="false" title="按职能为记录着色" aria-label="按职能为记录着色"><span></span></button>
+        </div>
+      </div>
+      <div id="recordHistory" class="record-history"><p class="empty-history">连接项目文件夹后，这里会显示 Excel 中的导随记录。</p></div>
+    </section>
+    <section class="statistics-section" id="statisticsSection" role="tabpanel" aria-labelledby="statisticsTabButton" hidden>
+      <div class="statistics-heading"><div><h2>导随统计</h2><p class="hint" id="statisticsSummary"></p></div></div>
+      <section class="achievement-section">
+        <div class="statistics-section-heading"><h3>成就</h3></div>
+        <div id="achievementGrid" class="achievement-grid"><p class="statistics-empty">连接 Excel 后显示成就进度。</p></div>
+      </section>
+      <section class="statistics-group">
+        <div class="statistics-section-heading"><h3>记录分布</h3></div>
+        <div class="distribution-grid">
+          <article class="statistics-card"><h4>职能占比</h4><div id="roleChart" class="chart-content"></div></article>
+          <article class="statistics-card"><h4>职业占比</h4><div id="jobChart" class="chart-content"></div></article>
+          <article class="statistics-card duty-type-stat-card" id="dutyTypeStatCard"><h4>副本类型占比</h4><div id="dutyTypeChart" class="chart-content"></div><div class="role-segment-switch" id="dutyTypeRoleSwitch" role="group" aria-label="副本类型占比职能筛选"><button type="button" data-role="all" class="active" aria-label="全部职能" title="全部职能"></button><button type="button" data-role="坦克" aria-label="坦克" title="坦克"></button><button type="button" data-role="治疗" aria-label="治疗" title="治疗"></button><button type="button" data-role="DPS" aria-label="DPS" title="DPS"></button></div></article>
+        </div>
+      </section>
+      <section class="statistics-group">
+        <div class="statistics-section-heading"><h3>副本排行</h3></div>
+        <article class="statistics-card top-duties-card">
+          <div class="top-duties-toolbar">
+            <h4 class="top-duties-title">副本出现数量 TOP 10</h4>
+            <div class="top-duties-controls"><select id="topDutiesMode" class="statistics-select" aria-label="副本排行范围"><option value="all">总 TOP 10</option></select></div>
+          </div>
+          <div id="topDutiesList" class="top-duties-list"></div>
+        </article>
+      </section>
+      <section class="statistics-group">
+        <div class="statistics-section-heading"><h3>专项统计</h3><div class="role-segment-switch" id="rouletteRoleSwitch" role="group" aria-label="专项统计职能筛选"><button type="button" data-role="all" class="active" aria-label="全部职能" title="全部职能"></button><button type="button" data-role="坦克" aria-label="坦克" title="坦克"></button><button type="button" data-role="治疗" aria-label="治疗" title="治疗"></button><button type="button" data-role="DPS" aria-label="DPS" title="DPS"></button></div></div>
+        <div id="rouletteRates" class="roulette-rate-grid"></div>
+      </section>
+    </section>
+    <footer>Excel 固定读取并写入项目文件夹/data 中的工作簿；每次新增或编辑都会完整写入并从磁盘重新核验。</footer>
+  </main>
+
+  <div id="imageViewer" class="image-viewer" hidden role="dialog" aria-modal="true" aria-label="图片预览">
+    <button id="closeImageViewer" class="image-viewer-close" type="button" aria-label="关闭图片预览">×</button>
+    <button id="imageViewerPrev" class="image-viewer-nav image-viewer-prev" type="button" aria-label="上一张图片" hidden>‹</button>
+    <div class="image-viewer-stage"><img id="imageViewerImage" alt="导随记录图片放大预览" draggable="false"></div>
+    <button id="imageViewerNext" class="image-viewer-nav image-viewer-next" type="button" aria-label="下一张图片" hidden>›</button>
+    <div class="image-viewer-tools" aria-label="图片缩放控制">
+      <button id="imageZoomOut" type="button" aria-label="缩小图片">−</button>
+      <button id="imageZoomReset" type="button">重置</button>
+      <button id="imageZoomIn" type="button" aria-label="放大图片">＋</button>
+      <span id="imageViewerIndex" class="image-viewer-index"></span>
+    </div>
+  </div>
+  <script>
+    // 主题偏好独立保存，不影响 Excel 数据。
+    (() => {
+      const root=document.documentElement, trigger=document.getElementById("themeMenuButton"), menu=document.getElementById("themeMenu");
+      const setTheme=value=>{ if (!["dark","light","white"].includes(value)) return; root.dataset.theme=value; try{localStorage.setItem("ff14DiaryTheme",value);}catch(_){} menu.querySelectorAll("[data-theme-choice]").forEach(b=>b.classList.toggle("active",b.dataset.themeChoice===value)); };
+      setTheme(root.dataset.theme||"dark");
+      trigger.addEventListener("click",()=>{menu.hidden=!menu.hidden;trigger.setAttribute("aria-expanded",String(!menu.hidden));});
+      menu.addEventListener("click",e=>{const b=e.target.closest("[data-theme-choice]");if(!b)return;setTheme(b.dataset.themeChoice);menu.hidden=true;trigger.setAttribute("aria-expanded","false");});
+      document.addEventListener("pointerdown",e=>{if(!e.target.closest(".theme-menu-wrap")){menu.hidden=true;trigger.setAttribute("aria-expanded","false");}});
+      document.addEventListener("keydown",e=>{if(e.key==="Escape"){menu.hidden=true;trigger.setAttribute("aria-expanded","false");}});
+    })();
+  </script>
+</body>
+</html>
