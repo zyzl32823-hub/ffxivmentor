@@ -1881,7 +1881,11 @@ let activeStickerTab = "category";
 const stickerPicker = $("stickerPicker");
 const stickerImagePattern = /\.(png|jpe?g|gif|webp|avif)$/i;
 const stickerCodePattern = /^[a-zA-Z0-9_\-\u4e00-\u9fff]{1,40}$/;
-const stickerRepositoryApi = "https://api.github.com/repos/zyzl32823-hub/ffxivmentor/contents/stickers/basic";
+const stickerRepositoryTreeApi = "https://api.github.com/repos/zyzl32823-hub/ffxivmentor/git/trees/main?recursive=1";
+const deployedStickerCacheKey = "ffxivmentor-deployed-basic-stickers-v1";
+const deployedStickerCacheMaxAge = 30 * 60 * 1000;
+let deployedStickerMemoryCache = null;
+let deployedStickerMemoryCacheAt = 0;
 function allBasicStickers() { return basicStickerCategories.flatMap(category => category.stickers); }
 function allAvailableStickers() { return [...allBasicStickers(), ...customStickers]; }
 function commentPlainText(editor) {
@@ -2005,46 +2009,72 @@ async function readLocalCustomStickers() {
   } catch (_) {}
   return found.sort((a,b) => a.fileName.localeCompare(b.fileName, "zh-CN", {numeric:true}));
 }
-async function readDeployedBasicCategories() {
+function encodeGithubRawPath(path) {
+  return path.split("/").map(encodeURIComponent).join("/");
+}
+function readCachedDeployedStickerTree() {
+  if (deployedStickerMemoryCache && Date.now() - deployedStickerMemoryCacheAt < deployedStickerCacheMaxAge) {
+    return deployedStickerMemoryCache;
+  }
   try {
-    // basic 是开发者维护并托管在 GitHub 上的预设表情包；不依赖用户是否连接本地项目文件夹。
-    const response = await fetch(stickerRepositoryApi, {
+    const cached = JSON.parse(localStorage.getItem(deployedStickerCacheKey) || "null");
+    if (cached && Array.isArray(cached.categories)) {
+      deployedStickerMemoryCache = cached.categories;
+      deployedStickerMemoryCacheAt = Number(cached.savedAt) || 0;
+      return deployedStickerMemoryCache;
+    }
+  } catch (_) {}
+  return null;
+}
+function saveDeployedStickerCache(categories) {
+  deployedStickerMemoryCache = categories;
+  deployedStickerMemoryCacheAt = Date.now();
+  try {
+    localStorage.setItem(deployedStickerCacheKey, JSON.stringify({savedAt:deployedStickerMemoryCacheAt, categories}));
+  } catch (_) {}
+}
+async function readDeployedBasicCategories() {
+  const cached = readCachedDeployedStickerTree();
+  if (cached && Date.now() - deployedStickerMemoryCacheAt < deployedStickerCacheMaxAge) return cached;
+  try {
+    // 一次读取整个仓库文件树，避免逐个分类请求 GitHub Contents API 导致请求数量迅速累积。
+    const response = await fetch(stickerRepositoryTreeApi, {
       headers: {Accept: "application/vnd.github+json"},
       cache: "no-store"
     });
-    if (!response.ok) {
-      console.warn("读取 GitHub 预设表情包目录失败：", response.status, response.statusText);
-      return null;
+    if (!response.ok) throw new Error(`GitHub Tree API ${response.status} ${response.statusText}`);
+    const result = await response.json();
+    if (!result || !Array.isArray(result.tree)) throw new Error("GitHub Tree API 返回的数据结构不正确");
+    const prefix = "stickers/basic/";
+    const categoryNames = new Set();
+    for (const entry of result.tree) {
+      if (!entry || entry.type !== "tree" || !String(entry.path || "").startsWith(prefix)) continue;
+      const remainder = entry.path.slice(prefix.length);
+      if (remainder && !remainder.includes("/")) categoryNames.add(remainder);
     }
-    const entries = await response.json();
-    if (!Array.isArray(entries)) return null;
-    const folders = entries.filter(entry => entry && entry.type === "dir");
-    const categories = await Promise.all(folders.map(async folder => {
-      const path = String(folder.path || "").split("/").map(encodeURIComponent).join("/");
-      if (!path) return null;
-      const categoryResponse = await fetch(`https://api.github.com/repos/zyzl32823-hub/ffxivmentor/contents/${path}`, {
-        headers: {Accept: "application/vnd.github+json"},
-        cache: "no-store"
-      });
-      if (!categoryResponse.ok) {
-        console.warn("读取 GitHub 预设表情分类失败：", path, categoryResponse.status);
-        return null;
-      }
-      const files = await categoryResponse.json();
-      if (!Array.isArray(files)) return null;
+    const categories = [...categoryNames].map(categoryName => {
+      const categoryPath = `${prefix}${categoryName}/`;
       let iconUrl = "";
-      const stickers = files.filter(file => file && file.type === "file").flatMap(file => {
-        if (/\.ico$/i.test(file.name || "")) { iconUrl = file.download_url || ""; return []; }
-        if (!stickerImagePattern.test(file.name || "")) return [];
-        const code = file.name.replace(/\.[^.]+$/, "");
-        return stickerCodePattern.test(code) && file.download_url ? [{code, url:file.download_url, fileName:file.name, category:folder.name}] : [];
+      const stickers = result.tree.flatMap(entry => {
+        if (!entry || entry.type !== "blob" || !String(entry.path || "").startsWith(categoryPath)) return [];
+        const relativeName = entry.path.slice(categoryPath.length);
+        if (!relativeName || relativeName.includes("/")) return [];
+        const fileName = relativeName;
+        const url = `https://raw.githubusercontent.com/zyzl32823-hub/ffxivmentor/main/${encodeGithubRawPath(entry.path)}`;
+        if (/\.ico$/i.test(fileName)) { iconUrl = url; return []; }
+        if (!stickerImagePattern.test(fileName)) return [];
+        const code = fileName.replace(/\.[^.]+$/, "");
+        return stickerCodePattern.test(code) ? [{code, url, fileName, category:categoryName}] : [];
       }).sort((a,b) => a.fileName.localeCompare(b.fileName, "zh-CN", {numeric:true}));
-      return {...stickerCategoryInfo(folder.name), iconUrl, stickers};
-    }));
-    return sortStickerCategories(categories.filter(Boolean));
+      return {...stickerCategoryInfo(categoryName), iconUrl, stickers};
+    });
+    const sorted = sortStickerCategories(categories);
+    saveDeployedStickerCache(sorted);
+    return sorted;
   } catch (error) {
-    console.warn("读取 GitHub 预设表情包时发生错误：", error);
-    return null;
+    console.warn("读取 GitHub 预设表情包失败，将尝试使用上次缓存：", error);
+    const stale = readCachedDeployedStickerTree();
+    return stale || null;
   }
 }
 async function loadCustomStickers() {
