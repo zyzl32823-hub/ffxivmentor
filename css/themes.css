@@ -1,0 +1,1600 @@
+/*
+ * FF14 导随管理 - 主题样式层
+ *
+ * 三套主题：dark（默认）、light（浅色）、white（透明白）。
+ * style.css 负责组件结构、尺寸、布局与通用交互；本文件只负责主题变量和主题外观例外。
+ * 本文件中的规则保留原始级联顺序，避免改变既有覆盖优先级。
+ */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ebd9ba;
+  --panel: #e0cba7;
+  --panel-raised: #ead8b7;
+  --control: #4a3d32;
+  --control-hover: #65513d;
+  --text: #3a2d22;
+  --muted: #78664f;
+  --gold: #8b6735;
+  --gold-bright: #a77c3d;
+  --gold-dark: #b08543;
+  --line: #6b5337;
+  --shadow: 0 3px 9px rgba(74,61,50,.16);
+}
+:root[data-theme="light"] body {
+  background: var(--bg);
+  color: var(--text);
+}
+:root[data-theme="light"] .page {
+  background: rgba(224,203,167,.42);
+  border-color: var(--line);
+  box-shadow: 0 0 0 1px rgba(107,83,55,.12), inset 0 1px rgba(255,255,255,.32), 0 6px 18px rgba(74,61,50,.16);
+}
+:root[data-theme="light"] .panel, :root[data-theme="light"] .statistics-card, :root[data-theme="light"] .top-duties-card, :root[data-theme="light"] .roulette-rate-card, :root[data-theme="light"] .achievement-card {
+  background: var(--panel);
+  border-color: var(--line);
+  box-shadow: inset 0 1px 3px rgba(107,83,55,.10);
+}
+:root[data-theme="light"] button, :root[data-theme="light"] .actions button, :root[data-theme="light"] .sort-button, :root[data-theme="light"] .image-picker-label {
+  background: #4a3d32;
+  color: #ebd9ba;
+}
+:root[data-theme="light"] button:hover, :root[data-theme="light"] .actions button:hover, :root[data-theme="light"] .sort-button:hover {
+  background: #65513d;
+  color: #fff0d2;
+}
+:root[data-theme="light"] input, :root[data-theme="light"] textarea, :root[data-theme="light"] select, :root[data-theme="light"] .match-result, :root[data-theme="light"] .candidate-empty, :root[data-theme="light"] .candidate-option {
+  background: #ead8b7;
+  color: var(--text);
+  border-color: var(--line);
+}
+:root[data-theme="light"] input:hover, :root[data-theme="light"] textarea:hover, :root[data-theme="light"] select:hover {
+  background: #f0dfc1;
+}
+:root[data-theme="light"] input:focus, :root[data-theme="light"] textarea:focus, :root[data-theme="light"] select:focus {
+  background: #f3e4c9;
+  box-shadow: inset 0 -2px var(--gold-dark);
+}
+:root[data-theme="light"] .content-tab {
+  background: transparent;
+  color: var(--muted);
+}
+:root[data-theme="light"] .content-tab.active {
+  background: #b08543;
+  color: #fff8e9;
+}
+:root[data-theme="light"] .view-switch {
+  background: #cbb58f;
+}
+:root[data-theme="light"] .view-button.active, :root[data-theme="light"] .view-button:hover {
+  background: #4a3d32;
+  color: #ebd9ba;
+}
+:root[data-theme="light"] .history-table thead th {
+  background: #cbb58f;
+  color: #3a2d22;
+}
+:root[data-theme="light"] .history-table tbody tr:nth-child(odd) {
+  background: #ead8b7;
+}
+:root[data-theme="light"] .history-table tbody tr:nth-child(even) {
+  background: #e3cda8;
+}
+:root[data-theme="light"] .history-table tbody tr:hover {
+  background: #d9bd8d;
+}
+:root[data-theme="light"] .history-table th, :root[data-theme="light"] .history-table td, :root[data-theme="light"] table:not(.history-table) th, :root[data-theme="light"] table:not(.history-table) td {
+  border-color: rgba(107,83,55,.35);
+}
+:root[data-theme="light"] table:not(.history-table) th {
+  background: #d3bd97;
+}
+:root[data-theme="light"] .record-item, :root[data-theme="light"] .empty-history, :root[data-theme="light"] .record-editor {
+  background: #e0cba7;
+  border-color: var(--line);
+}
+:root[data-theme="light"] .record-comment, :root[data-theme="light"] .achievement-info p, :root[data-theme="light"] .achievement-info .achievement-reward {
+  color: #65513d;
+}
+:root[data-theme="light"] .achievement-emblem {
+  background: radial-gradient(circle at 32% 25%,#51483a,#211e19 72%);
+}
+:root[data-theme="light"] .achievement-state strong {
+  background: #d0bb96;
+  color: #65513d;
+}
+:root[data-theme="light"] .achievement-card.achieved .achievement-state strong {
+  background: #b08543;
+  color: #fff8e9;
+}
+:root[data-theme="light"] .statistics-total {
+  color: #78664f;
+}
+:root[data-theme="light"] .rate-track, :root[data-theme="light"] .top-duty-track, :root[data-theme="light"] .achievement-progress {
+  background: #c4ad85;
+}
+:root[data-theme="light"] .image-item {
+  background: #d5bf99;
+  border-color: var(--line);
+}
+:root[data-theme="light"] .image-viewer {
+  background: rgba(40,32,23,.94);
+}
+:root[data-theme="white"] {
+  color-scheme: light;
+  --bg: rgba(255,255,255,.30);
+  --panel: rgba(245,245,245,.92);
+  --panel-raised: rgba(245,245,245,.88);
+  --control: #cccccc;
+  --control-hover: #bcbcbc;
+  --text: #333333;
+  --muted: #707070;
+  --gold: #a8872c;
+  --gold-bright: #b99736;
+  --gold-dark: #d4af37;
+  --line: rgba(160,160,160,.6);
+  --shadow: 0 3px 12px rgba(0,0,0,.08);
+}
+:root[data-theme="white"] html {
+  background: #fff;
+}
+:root[data-theme="white"] body {
+  background: linear-gradient(135deg,#fff 0%,#f3f3f3 48%,#fff 100%);
+  color: #333;
+}
+:root[data-theme="white"] .page {
+  background: rgba(255,255,255,.30);
+  border-color: rgba(160,160,160,.6);
+  box-shadow: 0 0 0 1px rgba(160,160,160,.12),0 8px 28px rgba(0,0,0,.07);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+:root[data-theme="white"] .panel, :root[data-theme="white"] .statistics-card, :root[data-theme="white"] .top-duties-card, :root[data-theme="white"] .roulette-rate-card, :root[data-theme="white"] .achievement-card {
+  background: rgba(245,245,245,.92);
+  border-color: var(--line);
+  box-shadow: 0 2px 8px rgba(0,0,0,.045);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+:root[data-theme="white"] button, :root[data-theme="white"] .actions button, :root[data-theme="white"] .sort-button, :root[data-theme="white"] .image-picker-label {
+  background: #ccc;
+  color: #333;
+}
+:root[data-theme="white"] button:hover, :root[data-theme="white"] .actions button:hover, :root[data-theme="white"] .sort-button:hover {
+  background: #bcbcbc;
+  color: #222;
+}
+:root[data-theme="white"] input, :root[data-theme="white"] textarea, :root[data-theme="white"] select, :root[data-theme="white"] .match-result, :root[data-theme="white"] .candidate-empty, :root[data-theme="white"] .candidate-option {
+  background: rgba(255,255,255,.78);
+  color: #333;
+  border-color: var(--line);
+}
+:root[data-theme="white"] .content-tab {
+  background: transparent;
+  color: #666;
+}
+:root[data-theme="white"] .content-tab.active {
+  background: #555;
+  color: #fff;
+  box-shadow: inset 3px 0 #d4af37;
+}
+:root[data-theme="white"] .view-switch {
+  background: #ddd;
+}
+:root[data-theme="white"] .view-button.active, :root[data-theme="white"] .view-button:hover {
+  background: #555;
+  color: #fff;
+}
+:root[data-theme="white"] .history-table thead th {
+  background: #dedede;
+  color: #333;
+}
+:root[data-theme="white"] .history-table tbody tr:nth-child(odd) {
+  background: rgba(245,245,245,.92);
+}
+:root[data-theme="white"] .history-table tbody tr:nth-child(even) {
+  background: rgba(232,232,232,.92);
+}
+:root[data-theme="white"] .history-table tbody tr:hover {
+  background: #ddd;
+}
+:root[data-theme="white"] .history-table th, :root[data-theme="white"] .history-table td, :root[data-theme="white"] table:not(.history-table) th, :root[data-theme="white"] table:not(.history-table) td {
+  border-color: rgba(160,160,160,.45);
+}
+:root[data-theme="white"] table:not(.history-table) th {
+  background: #e5e5e5;
+}
+:root[data-theme="white"] .record-item, :root[data-theme="white"] .empty-history, :root[data-theme="white"] .record-editor {
+  background: rgba(240,240,240,.88);
+  border-color: var(--line);
+}
+:root[data-theme="white"] .record-comment, :root[data-theme="white"] .achievement-info p, :root[data-theme="white"] .achievement-info .achievement-reward {
+  color: #555;
+}
+:root[data-theme="white"] .achievement-emblem {
+  background: radial-gradient(circle at 32% 25%,#51483a,#211e19 72%);
+}
+:root[data-theme="white"] .achievement-state strong {
+  background: #ddd;
+  color: #555;
+}
+:root[data-theme="white"] .achievement-card.achieved .achievement-state strong {
+  background: #555;
+  color: #fff;
+}
+:root[data-theme="white"] .statistics-total {
+  color: #777;
+}
+:root[data-theme="white"] .rate-track, :root[data-theme="white"] .top-duty-track, :root[data-theme="white"] .achievement-progress {
+  background: #ddd;
+}
+:root[data-theme="white"] .image-item {
+  background: #eee;
+  border-color: var(--line);
+}
+:root[data-theme="white"] .image-viewer {
+  background: rgba(25,25,25,.94);
+}
+:root[data-theme="light"] {
+  --tab-active-bg: #b08543;
+  --tab-active-text: #fff8e9;
+  --jump-highlight: #d4bd94;
+  --panel-raised: #ead8b7;
+}
+:root[data-theme="light"] .management-panel .actions #restoreConnectionButton {
+  background: #b08543;
+  color: #fffaf0;
+  box-shadow: inset 0 1px rgba(255,255,255,.24),0 1px 2px rgba(74,61,50,.16);
+}
+:root[data-theme="light"] .management-panel .actions #restoreConnectionButton:hover:not(:disabled) {
+  background: #a77a3d;
+  color: #fff;
+}
+:root[data-theme="light"] .content-tabs {
+  background: #d1bc98;
+}
+:root[data-theme="light"] .history-controls>.view-switch {
+  background: #cbb58f;
+}
+:root[data-theme="light"] .history-controls>.view-switch::before {
+  --tab-active-bg: #4a3d32;
+}
+:root[data-theme="light"] .history-controls>.view-switch .view-button.active {
+  color: #ebd9ba !important;
+}
+:root[data-theme="light"] .history-tools[open] .filter-grid {
+  background: #e0cba7;
+  border-color: #6b5337;
+  box-shadow: 0 10px 24px rgba(74,61,50,.24);
+}
+:root[data-theme="light"] .filter-grid select, :root[data-theme="light"] .filter-grid input {
+  background: #f0dfc1;
+  color: #3a2d22;
+  border-color: #8b704d;
+}
+:root[data-theme="light"] .record-meta {
+  color: #59432d;
+  font-weight: 650;
+}
+:root[data-theme="light"] .chart-legend-name {
+  color: #3a2d22;
+  font-weight: 600;
+}
+:root[data-theme="light"] .rate-track, :root[data-theme="light"] .top-duty-track, :root[data-theme="light"] .achievement-progress {
+  background: #c4ad85;
+}
+:root[data-theme="light"] .rate-track span, :root[data-theme="light"] .top-duty-track span {
+  background: linear-gradient(90deg,#8b6735,#b08543);
+}
+:root[data-theme="light"] .achievement-progress span {
+  background: linear-gradient(90deg,#8b6735,#c49a55);
+}
+:root[data-theme="light"] .record-item.record-jump-highlight {
+  --jump-highlight: #d4bd94;
+}
+:root[data-theme="white"] {
+  --tab-active-bg: #555;
+  --tab-active-text: #fff;
+  --jump-highlight: rgba(212,175,55,.22);
+  --gold: #967b36;
+  --gold-bright: #a58a48;
+  --gold-dark: #9b8247;
+  --panel-raised: rgba(245,245,245,.92);
+}
+:root[data-theme="white"] .theme-menu {
+  background: rgba(238,238,238,.96);
+  border-color: rgba(160,160,160,.7);
+  backdrop-filter: blur(10px);
+}
+:root[data-theme="white"] .theme-menu-button {
+  background: #ddd;
+  color: #92783e;
+  border-color: rgba(160,160,160,.65);
+}
+:root[data-theme="white"] .management-panel .actions #restoreConnectionButton {
+  background: #b5a16d;
+  color: #fff;
+  box-shadow: inset 0 1px rgba(255,255,255,.45),0 1px 3px rgba(0,0,0,.12);
+}
+:root[data-theme="white"] .management-panel .actions #restoreConnectionButton:hover:not(:disabled) {
+  background: #9e8958;
+  color: #fff;
+}
+:root[data-theme="white"] .content-tabs {
+  background: #e0e0e0;
+}
+:root[data-theme="white"] .history-controls>.view-switch {
+  background: #ddd;
+}
+:root[data-theme="white"] .history-controls>.view-switch::before {
+  --tab-active-bg: #555;
+}
+:root[data-theme="white"] .history-tools[open] .filter-grid {
+  background: rgba(235,235,235,.97);
+  border-color: rgba(160,160,160,.65);
+  box-shadow: 0 10px 24px rgba(0,0,0,.15);
+  backdrop-filter: blur(10px);
+}
+:root[data-theme="white"] .filter-grid select, :root[data-theme="white"] .filter-grid input {
+  background: rgba(255,255,255,.92);
+  color: #333;
+  border-color: rgba(150,150,150,.7);
+}
+:root[data-theme="white"] .record-meta {
+  color: #514638;
+  font-weight: 650;
+}
+:root[data-theme="white"] .chart-legend-name {
+  color: #333;
+  font-weight: 600;
+}
+:root[data-theme="white"] .rate-track, :root[data-theme="white"] .top-duty-track, :root[data-theme="white"] .achievement-progress {
+  background: #d4d4d4;
+}
+:root[data-theme="white"] .rate-track span, :root[data-theme="white"] .top-duty-track span {
+  background: linear-gradient(90deg,#77705e,#a99a70);
+}
+:root[data-theme="white"] .achievement-progress span {
+  background: linear-gradient(90deg,#85764e,#b4a16d);
+}
+:root[data-theme="white"] .record-item.record-jump-highlight {
+  --jump-highlight: rgba(180,150,75,.2);
+}
+:root[data-theme="white"] .record-editor select, :root[data-theme="white"] .record-editor input, :root[data-theme="white"] select, :root[data-theme="white"] .filter-grid input, :root[data-theme="white"] .filter-grid select {
+  background: rgba(255,255,255,.96);
+  border-color: rgba(155,155,155,.58);
+}
+:root[data-theme="white"] select:focus, :root[data-theme="white"] input:focus, :root[data-theme="white"] textarea:focus {
+  background: #fff;
+  border-color: #b9a36c;
+  outline: 0;
+  box-shadow: 0 0 0 2px rgba(185,163,108,.18);
+}
+:root[data-theme="white"] .achievement-card {
+  background: rgba(250,250,250,.94);
+  border: 1px solid #d5d5d5;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root[data-theme="white"] .achievement-card.achieved {
+  background: rgba(255,249,231,.96);
+  border-color: #c9b477;
+}
+:root[data-theme="white"] .achievement-emblem {
+  background: #f2f2f2;
+  border: 1px solid #d1d1d1;
+  box-shadow: none;
+}
+:root[data-theme="white"] .achievement-card.achieved .achievement-emblem {
+  background: #f0e4c4;
+  border-color: #d5c18b;
+}
+:root[data-theme="white"] .achievement-emblem strong {
+  color: #806a35;
+  text-shadow: none;
+}
+:root[data-theme="white"] .achievement-stars {
+  color: #a88a43;
+  text-shadow: none;
+}
+:root[data-theme="white"] .achievement-info h4 {
+  color: #806a35;
+}
+:root[data-theme="white"] .achievement-info p, :root[data-theme="white"] .achievement-info .achievement-reward {
+  color: #555;
+}
+:root[data-theme="white"] .achievement-state strong {
+  background: #e8e8e8;
+  color: #666;
+}
+:root[data-theme="white"] .achievement-card.achieved .achievement-state strong {
+  background: #e9d9ad;
+  color: #624e22;
+}
+:root[data-theme="white"] .achievement-progress {
+  background: #e1e1e1;
+}
+:root[data-theme="white"] .achievement-progress span {
+  background: #b49a5b;
+}
+:root[data-theme="white"] .pie-chart {
+  filter: brightness(1.28) saturate(1.08);
+}
+:root[data-theme="white"] .chart-swatch {
+  filter: brightness(1.22) saturate(1.08);
+}
+:root[data-theme="white"] .rate-track, :root[data-theme="white"] .top-duty-track, :root[data-theme="white"] .achievement-progress {
+  background: #e4e4e4;
+}
+:root[data-theme="white"] .rate-track span, :root[data-theme="white"] .top-duty-track span {
+  background: #b6a16b;
+}
+:root[data-theme="white"] .achievement-progress span {
+  background: #b69a58;
+}
+:root[data-theme="white"] .content-tab.active {
+  box-shadow: none;
+}
+:root[data-theme="light"] .history-tools>summary {
+  color: #ebd9ba;
+}
+:root[data-theme="light"] .history-tools>summary:hover, :root[data-theme="light"] .history-tools[open]>summary {
+  color: #fff0d2;
+}
+:root[data-theme="light"] .filter-grid select:focus, :root[data-theme="light"] .filter-grid input:focus {
+  background: #f3e4c9;
+  border-color: #a88752;
+  box-shadow: inset 0 -2px #b08543,0 0 0 1px rgba(176,133,67,.12);
+}
+:root[data-theme="light"] .achievement-card {
+  background: #ead8b7;
+}
+:root[data-theme="light"] .achievement-card.achieved {
+  background: #f0dfbd;
+  border-color: #b08543;
+}
+:root[data-theme="light"] .achievement-state strong {
+  background: #d8c8aa;
+  color: #65513d;
+}
+:root[data-theme="light"] .achievement-card.achieved .achievement-state strong {
+  background: #b08543;
+  color: #fff8e9;
+}
+:root[data-theme="white"] .history-table tbody tr:nth-child(odd) {
+  background: rgba(255,255,255,.94);
+}
+:root[data-theme="white"] .history-table tbody tr:nth-child(even) {
+  background: rgba(247,247,247,.96);
+}
+:root[data-theme="white"] .history-table thead th {
+  background: #e8e8e8;
+  color: #333;
+}
+:root[data-theme="white"] .history-table tbody tr:hover {
+  background: #ededed;
+}
+:root[data-theme="white"] .record-history.list-view {
+  background: #fafafa;
+  border-color: #d4d4d4;
+}
+:root[data-theme="white"] .record-item, :root[data-theme="white"] .empty-history, :root[data-theme="white"] .record-editor {
+  background: rgba(250,250,250,.96);
+}
+:root[data-theme="white"] table:not(.history-table) tbody tr {
+  background: rgba(250,250,250,.94);
+}
+:root[data-theme="white"] table:not(.history-table) th {
+  background: #e9e9e9;
+}
+:root[data-theme="light"] select:focus, :root[data-theme="light"] .filter-grid select:focus {
+  background: #f3e4c9;
+  outline-color: #b08543 !important;
+  box-shadow: 0 0 0 2px rgba(176,133,67,.2) !important;
+}
+:root[data-theme="white"] select:focus, :root[data-theme="white"] .filter-grid select:focus {
+  background: #fff;
+  outline-color: #b9a36c !important;
+  box-shadow: 0 0 0 2px rgba(185,163,108,.2) !important;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  background: rgba(91,139,194,.22);
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  background: rgba(91,164,117,.22);
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  background: rgba(194,105,105,.22);
+}
+:root[data-theme="light"] .record-history.role-color-enabled .history-table tr[data-role="坦克"] {
+  background: rgba(91,139,194,.09);
+}
+:root[data-theme="light"] .record-history.role-color-enabled .history-table tr[data-role="治疗"] {
+  background: rgba(91,164,117,.09);
+}
+:root[data-theme="light"] .record-history.role-color-enabled .history-table tr[data-role="DPS"] {
+  background: rgba(194,105,105,.09);
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  background: rgba(75,126,187,.20);
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  background: rgba(76,157,105,.20);
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  background: rgba(190,87,87,.20);
+}
+:root[data-theme="white"] .record-history.role-color-enabled .history-table tr[data-role="坦克"] {
+  background: rgba(75,126,187,.08);
+}
+:root[data-theme="white"] .record-history.role-color-enabled .history-table tr[data-role="治疗"] {
+  background: rgba(76,157,105,.08);
+}
+:root[data-theme="white"] .record-history.role-color-enabled .history-table tr[data-role="DPS"] {
+  background: rgba(190,87,87,.08);
+}
+:root[data-theme="light"] select:focus, :root[data-theme="light"] select:focus-visible {
+  --gold-dark: #a77a35;
+  background-color: #f3e4c9 !important;
+}
+:root[data-theme="white"] select:focus, :root[data-theme="white"] select:focus-visible {
+  --gold-dark: #b49a58;
+  background-color: #fff !important;
+}
+:root[data-theme="white"] .filter-grid select:focus, :root[data-theme="white"] .filter-grid select:focus-visible {
+  background: rgba(255,255,255,.96) !important;
+  border-color: rgba(155,155,155,.58) !important;
+}
+/* 第五十四阶段：三个主题统一的职能统计配色、完整记录控件适配与跳转高亮。 */
+/* 副本类型占比：浅色与透明白也必须显示整块职能底色。 */
+:root[data-theme="light"] .duty-type-stat-card[data-role-mode="坦克"] {
+  background: linear-gradient(135deg, rgba(65,116,174,.34), rgba(65,116,174,.19)), var(--panel) !important;
+  border-color: rgba(54,103,158,.62) !important;
+}
+:root[data-theme="light"] .duty-type-stat-card[data-role-mode="治疗"] {
+  background: linear-gradient(135deg, rgba(61,139,91,.34), rgba(61,139,91,.19)), var(--panel) !important;
+  border-color: rgba(48,119,76,.62) !important;
+}
+:root[data-theme="light"] .duty-type-stat-card[data-role-mode="DPS"] {
+  background: linear-gradient(135deg, rgba(183,75,75,.34), rgba(183,75,75,.19)), var(--panel) !important;
+  border-color: rgba(157,55,55,.62) !important;
+}
+:root[data-theme="white"] .duty-type-stat-card[data-role-mode="坦克"] {
+  background: linear-gradient(135deg, rgba(65,116,174,.27), rgba(65,116,174,.13)), rgba(255,255,255,.82) !important;
+  border-color: rgba(54,103,158,.52) !important;
+}
+:root[data-theme="white"] .duty-type-stat-card[data-role-mode="治疗"] {
+  background: linear-gradient(135deg, rgba(61,139,91,.27), rgba(61,139,91,.13)), rgba(255,255,255,.82) !important;
+  border-color: rgba(48,119,76,.52) !important;
+}
+:root[data-theme="white"] .duty-type-stat-card[data-role-mode="DPS"] {
+  background: linear-gradient(135deg, rgba(183,75,75,.27), rgba(183,75,75,.13)), rgba(255,255,255,.82) !important;
+  border-color: rgba(157,55,55,.52) !important;
+}
+:root[data-theme="dark"] .roulette-rate-card[data-role-mode="坦克"] {
+  background: linear-gradient(135deg,rgba(49,95,156,.28),rgba(49,95,156,.12)),var(--panel);
+  border-color: rgba(82,126,175,.58);
+}
+:root[data-theme="dark"] .roulette-rate-card[data-role-mode="治疗"] {
+  background: linear-gradient(135deg,rgba(57,132,90,.28),rgba(57,132,90,.12)),var(--panel);
+  border-color: rgba(87,154,112,.58);
+}
+:root[data-theme="dark"] .roulette-rate-card[data-role-mode="DPS"] {
+  background: linear-gradient(135deg,rgba(185,75,75,.28),rgba(185,75,75,.12)),var(--panel);
+  border-color: rgba(193,106,106,.58);
+}
+:root[data-theme="light"] .roulette-rate-card[data-role-mode="坦克"] {
+  background: linear-gradient(135deg,rgba(65,116,174,.34),rgba(65,116,174,.18)),var(--panel);
+  border-color: rgba(54,103,158,.62);
+}
+:root[data-theme="light"] .roulette-rate-card[data-role-mode="治疗"] {
+  background: linear-gradient(135deg,rgba(61,139,91,.34),rgba(61,139,91,.18)),var(--panel);
+  border-color: rgba(48,119,76,.62);
+}
+:root[data-theme="light"] .roulette-rate-card[data-role-mode="DPS"] {
+  background: linear-gradient(135deg,rgba(183,75,75,.34),rgba(183,75,75,.18)),var(--panel);
+  border-color: rgba(157,55,55,.62);
+}
+:root[data-theme="white"] .roulette-rate-card[data-role-mode="坦克"] {
+  background: linear-gradient(135deg,rgba(65,116,174,.27),rgba(65,116,174,.13)),rgba(255,255,255,.82);
+  border-color: rgba(54,103,158,.52);
+}
+:root[data-theme="white"] .roulette-rate-card[data-role-mode="治疗"] {
+  background: linear-gradient(135deg,rgba(61,139,91,.27),rgba(61,139,91,.13)),rgba(255,255,255,.82);
+  border-color: rgba(48,119,76,.52);
+}
+:root[data-theme="white"] .roulette-rate-card[data-role-mode="DPS"] {
+  background: linear-gradient(135deg,rgba(183,75,75,.27),rgba(183,75,75,.13)),rgba(255,255,255,.82);
+  border-color: rgba(157,55,55,.52);
+}
+/* 列表着色提高可见度，深色模式不再接近无色；表格文字仍继承主题前景色。 */
+:root[data-theme="dark"] .record-history.role-color-enabled .history-table tr[data-role="坦克"] {
+  background: rgba(49,95,156,.23) !important;
+}
+:root[data-theme="dark"] .record-history.role-color-enabled .history-table tr[data-role="治疗"] {
+  background: rgba(57,132,90,.23) !important;
+}
+:root[data-theme="dark"] .record-history.role-color-enabled .history-table tr[data-role="DPS"] {
+  background: rgba(185,75,75,.23) !important;
+}
+:root[data-theme="light"] .record-history.role-color-enabled .history-table tr[data-role="坦克"] {
+  background: rgba(65,116,174,.23) !important;
+}
+:root[data-theme="light"] .record-history.role-color-enabled .history-table tr[data-role="治疗"] {
+  background: rgba(61,139,91,.23) !important;
+}
+:root[data-theme="light"] .record-history.role-color-enabled .history-table tr[data-role="DPS"] {
+  background: rgba(183,75,75,.23) !important;
+}
+:root[data-theme="white"] .record-history.role-color-enabled .history-table tr[data-role="坦克"] {
+  background: rgba(65,116,174,.19) !important;
+}
+:root[data-theme="white"] .record-history.role-color-enabled .history-table tr[data-role="治疗"] {
+  background: rgba(61,139,91,.19) !important;
+}
+:root[data-theme="white"] .record-history.role-color-enabled .history-table tr[data-role="DPS"] {
+  background: rgba(183,75,75,.19) !important;
+}
+:root[data-theme="dark"] .record-history.role-color-enabled .history-table tr[data-role="坦克"] > td {
+  --jump-highlight: rgba(111,166,225,.55);
+}
+:root[data-theme="dark"] .record-history.role-color-enabled .history-table tr[data-role="治疗"] > td {
+  --jump-highlight: rgba(105,190,135,.55);
+}
+:root[data-theme="dark"] .record-history.role-color-enabled .history-table tr[data-role="DPS"] > td {
+  --jump-highlight: rgba(224,120,120,.55);
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  --jump-highlight: rgba(65,116,174,.35);
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  --jump-highlight: rgba(61,139,91,.35);
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  --jump-highlight: rgba(183,75,75,.35);
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  --jump-highlight: rgba(65,116,174,.29);
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  --jump-highlight: rgba(61,139,91,.29);
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  --jump-highlight: rgba(183,75,75,.29);
+}
+/* 卡片职能底色加入克制的斜向渐变：保留明确蓝/绿/红色相，不改变内容布局。 */
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  background: linear-gradient(145deg,#315f91 0%,#234b78 58%,#1d4169 100%) !important;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  background: linear-gradient(145deg,#347a57 0%,#245b43 58%,#1d4c37 100%) !important;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  background: linear-gradient(145deg,#914b50 0%,#713b40 58%,#603238 100%) !important;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  background: linear-gradient(145deg,rgba(91,139,194,.46),rgba(91,139,194,.27)) !important;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  background: linear-gradient(145deg,rgba(91,164,117,.46),rgba(91,164,117,.27)) !important;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  background: linear-gradient(145deg,rgba(194,105,105,.46),rgba(194,105,105,.27)) !important;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  background: linear-gradient(145deg,rgba(75,126,187,.37),rgba(75,126,187,.21)) !important;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  background: linear-gradient(145deg,rgba(76,157,105,.37),rgba(76,157,105,.21)) !important;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  background: linear-gradient(145deg,rgba(190,87,87,.37),rgba(190,87,87,.21)) !important;
+}
+/* 第五十五阶段：三主题职能配色精修。
+   目标：职能色贯穿卡片、编辑操作区和表单控件；统计卡片三主题规则统一。 */
+/* 卡片本体：三种主题都保留明确的蓝/绿/红渐变，浅色与透明白提高色相辨识度。 */
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  background: linear-gradient(145deg,#315f91 0%,#234b78 58%,#1d4169 100%) !important;
+  border-color: #527eaf !important;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  background: linear-gradient(145deg,#347a57 0%,#245b43 58%,#1d4c37 100%) !important;
+  border-color: #579a70 !important;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  background: linear-gradient(145deg,#914b50 0%,#713b40 58%,#603238 100%) !important;
+  border-color: #c16a6a !important;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  background: linear-gradient(145deg,#dce9f7 0%,#c9dbef 58%,#bed3eb 100%) !important;
+  border-color: #7b9fc8 !important;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  background: linear-gradient(145deg,#dcefe2 0%,#c8e3d1 58%,#b9d9c5 100%) !important;
+  border-color: #78aa89 !important;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  background: linear-gradient(145deg,#f3dddd 0%,#eacaca 58%,#e2baba 100%) !important;
+  border-color: #c88787 !important;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  background: linear-gradient(145deg,rgba(103,151,204,.42) 0%,rgba(103,151,204,.30) 58%,rgba(103,151,204,.23) 100%) !important;
+  border-color: rgba(65,112,169,.72) !important;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  background: linear-gradient(145deg,rgba(101,169,123,.40) 0%,rgba(101,169,123,.28) 58%,rgba(101,169,123,.21) 100%) !important;
+  border-color: rgba(58,126,81,.70) !important;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  background: linear-gradient(145deg,rgba(198,112,112,.40) 0%,rgba(198,112,112,.28) 58%,rgba(198,112,112,.21) 100%) !important;
+  border-color: rgba(158,70,70,.70) !important;
+}
+/* 编辑按钮与编辑操作按钮：不再使用白色填充，直接采用对应职能色的按钮色阶。 */
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  --role-btn-bg: #315f91;
+  --role-btn-hover: #3c70a8;
+  --role-btn-text: #f4f8ff;
+  --role-input-bg: #183653;
+  --role-input-text: #f2f6fc;
+  --role-input-border: #668db8;
+  --role-placeholder: #c1d1e2;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  --role-btn-bg: #347a57;
+  --role-btn-hover: #408d65;
+  --role-btn-text: #f3fff6;
+  --role-input-bg: #183f2d;
+  --role-input-text: #f1faf3;
+  --role-input-border: #69a780;
+  --role-placeholder: #c1ddca;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  --role-btn-bg: #914b50;
+  --role-btn-hover: #a65a60;
+  --role-btn-text: #fff5f5;
+  --role-input-bg: #492a30;
+  --role-input-text: #fff4f4;
+  --role-input-border: #c17b80;
+  --role-placeholder: #e4c5c7;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  --role-btn-bg: #789bc3;
+  --role-btn-hover: #668bb7;
+  --role-btn-text: #102b49;
+  --role-input-bg: #eaf2fb;
+  --role-input-text: #1c344e;
+  --role-input-border: #8eadd0;
+  --role-placeholder: #647f9e;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  --role-btn-bg: #80ad8d;
+  --role-btn-hover: #6e9e7c;
+  --role-btn-text: #173b25;
+  --role-input-bg: #eaf5ed;
+  --role-input-text: #21432c;
+  --role-input-border: #91b99c;
+  --role-placeholder: #64846d;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  --role-btn-bg: #c88c8c;
+  --role-btn-hover: #b97878;
+  --role-btn-text: #4c2024;
+  --role-input-bg: #faeeee;
+  --role-input-text: #4c292c;
+  --role-input-border: #d4a0a0;
+  --role-placeholder: #94676a;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  --role-btn-bg: #4779ad;
+  --role-btn-hover: #386b9f;
+  --role-btn-text: #fff;
+  --role-input-bg: rgba(218,233,249,.92);
+  --role-input-text: #183653;
+  --role-input-border: #7199c2;
+  --role-placeholder: #587797;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  --role-btn-bg: #4e8a62;
+  --role-btn-hover: #407b54;
+  --role-btn-text: #fff;
+  --role-input-bg: rgba(219,239,225,.94);
+  --role-input-text: #1c432b;
+  --role-input-border: #78a987;
+  --role-placeholder: #557c60;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  --role-btn-bg: #a9555b;
+  --role-btn-hover: #98464c;
+  --role-btn-text: #fff;
+  --role-input-bg: rgba(246,222,222,.94);
+  --role-input-text: #54272b;
+  --role-input-border: #c78387;
+  --role-placeholder: #956267;
+}
+/* 统计卡片统一规则：深色保持原有职能卡片；浅色使用中性底色+职能外框；透明白使用无渐变的浅色职能底。 */
+:root[data-theme="light"] .duty-type-stat-card[data-role-mode="坦克"], :root[data-theme="light"] .roulette-rate-card[data-role-mode="坦克"] {
+  background: var(--panel) !important;
+  border: 2px solid #4779ad !important;
+  box-shadow: inset 0 0 0 1px rgba(71,121,173,.12),var(--shadow) !important;
+}
+:root[data-theme="light"] .duty-type-stat-card[data-role-mode="治疗"], :root[data-theme="light"] .roulette-rate-card[data-role-mode="治疗"] {
+  background: var(--panel) !important;
+  border: 2px solid #4e8a62 !important;
+  box-shadow: inset 0 0 0 1px rgba(78,138,98,.12),var(--shadow) !important;
+}
+:root[data-theme="light"] .duty-type-stat-card[data-role-mode="DPS"], :root[data-theme="light"] .roulette-rate-card[data-role-mode="DPS"] {
+  background: var(--panel) !important;
+  border: 2px solid #a9555b !important;
+  box-shadow: inset 0 0 0 1px rgba(169,85,91,.12),var(--shadow) !important;
+}
+:root[data-theme="white"] .duty-type-stat-card[data-role-mode="坦克"], :root[data-theme="white"] .roulette-rate-card[data-role-mode="坦克"] {
+  background: rgba(103,151,204,.24) !important;
+  border: 1px solid rgba(65,112,169,.58) !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,.045) !important;
+}
+:root[data-theme="white"] .duty-type-stat-card[data-role-mode="治疗"], :root[data-theme="white"] .roulette-rate-card[data-role-mode="治疗"] {
+  background: rgba(101,169,123,.23) !important;
+  border: 1px solid rgba(58,126,81,.56) !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,.045) !important;
+}
+:root[data-theme="white"] .duty-type-stat-card[data-role-mode="DPS"], :root[data-theme="white"] .roulette-rate-card[data-role-mode="DPS"] {
+  background: rgba(198,112,112,.23) !important;
+  border: 1px solid rgba(158,70,70,.56) !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,.045) !important;
+}
+/* 第五十六阶段：恢复三主题一致的深色职能卡片，并统一两类统计容器样式。
+   记录卡片在浅色、透明白主题下也使用与深色主题相同的蓝/绿/红实色渐变；
+   卡片文字和编辑区控件同步采用深色职能配色，避免浅底白字及白色表单控件。 */
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"], :root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  background: linear-gradient(145deg,#315f91 0%,#234b78 58%,#1d4169 100%) !important;
+  border-color: #527eaf !important;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"], :root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  background: linear-gradient(145deg,#347a57 0%,#245b43 58%,#1d4c37 100%) !important;
+  border-color: #579a70 !important;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"], :root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  background: linear-gradient(145deg,#914b50 0%,#713b40 58%,#603238 100%) !important;
+  border-color: #c16a6a !important;
+}
+/* 统计卡片：深色主题下专项统计与副本类型占比完全采用同一种“主题底色+职能色外框”样式。
+   浅色主题继续使用职能色外框；透明白主题保留浅色职能底色，但不使用渐变。 */
+:root[data-theme="dark"] .duty-type-stat-card[data-role-mode="坦克"], :root[data-theme="dark"] .roulette-rate-card[data-role-mode="坦克"] {
+  background: var(--panel) !important;
+  border: 1px solid #527eaf !important;
+  box-shadow: inset 0 0 0 1px rgba(82,126,175,.14),var(--shadow) !important;
+}
+:root[data-theme="dark"] .duty-type-stat-card[data-role-mode="治疗"], :root[data-theme="dark"] .roulette-rate-card[data-role-mode="治疗"] {
+  background: var(--panel) !important;
+  border: 1px solid #579a70 !important;
+  box-shadow: inset 0 0 0 1px rgba(87,154,112,.14),var(--shadow) !important;
+}
+:root[data-theme="dark"] .duty-type-stat-card[data-role-mode="DPS"], :root[data-theme="dark"] .roulette-rate-card[data-role-mode="DPS"] {
+  background: var(--panel) !important;
+  border: 1px solid #c16a6a !important;
+  box-shadow: inset 0 0 0 1px rgba(193,106,106,.14),var(--shadow) !important;
+}
+:root[data-theme="light"] .duty-type-stat-card[data-role-mode="坦克"], :root[data-theme="light"] .roulette-rate-card[data-role-mode="坦克"] {
+  background: var(--panel) !important;
+  border: 2px solid #4779ad !important;
+}
+:root[data-theme="light"] .duty-type-stat-card[data-role-mode="治疗"], :root[data-theme="light"] .roulette-rate-card[data-role-mode="治疗"] {
+  background: var(--panel) !important;
+  border: 2px solid #4e8a62 !important;
+}
+:root[data-theme="light"] .duty-type-stat-card[data-role-mode="DPS"], :root[data-theme="light"] .roulette-rate-card[data-role-mode="DPS"] {
+  background: var(--panel) !important;
+  border: 2px solid #a9555b !important;
+}
+:root[data-theme="white"] .duty-type-stat-card[data-role-mode="坦克"], :root[data-theme="white"] .roulette-rate-card[data-role-mode="坦克"] {
+  background: rgba(103,151,204,.24) !important;
+  border: 1px solid rgba(65,112,169,.58) !important;
+}
+:root[data-theme="white"] .duty-type-stat-card[data-role-mode="治疗"], :root[data-theme="white"] .roulette-rate-card[data-role-mode="治疗"] {
+  background: rgba(101,169,123,.23) !important;
+  border: 1px solid rgba(58,126,81,.56) !important;
+}
+:root[data-theme="white"] .duty-type-stat-card[data-role-mode="DPS"], :root[data-theme="white"] .roulette-rate-card[data-role-mode="DPS"] {
+  background: rgba(198,112,112,.23) !important;
+  border: 1px solid rgba(158,70,70,.56) !important;
+}
+/* 深色主题列表职能底色减淡：保留色相辨识度，降低与深色表格底色的冲突。 */
+:root[data-theme="dark"] .record-history.role-color-enabled .history-table tr[data-role="坦克"] {
+  background: rgba(49,95,156,.14) !important;
+}
+:root[data-theme="dark"] .record-history.role-color-enabled .history-table tr[data-role="治疗"] {
+  background: rgba(57,132,90,.14) !important;
+}
+:root[data-theme="dark"] .record-history.role-color-enabled .history-table tr[data-role="DPS"] {
+  background: rgba(185,75,75,.14) !important;
+}
+/* 第五十九阶段：职能着色严格隔离到卡片视图；列表编辑器恢复主题原样。
+   开关只改变颜色属性，不改变控件尺寸、编辑器网格、间距或瀑布流行跨度。 */
+/* 卡片职能基色：与卡片底色一致，三主题共用，避免浅色主题按钮发白。 */
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled > .record-item[data-role="坦克"], :root[data-theme="light"] .record-history.card-view.role-color-enabled > .record-item[data-role="坦克"], :root[data-theme="white"] .record-history.card-view.role-color-enabled > .record-item[data-role="坦克"] {
+  --role-card-base: #234b78;
+  --role-card-accent: #668db8;
+  --role-control-bg: #193956;
+  --role-control-hover: #28547f;
+  --role-control-text: #f4f8ff;
+  --role-placeholder: #c1d1e2;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled > .record-item[data-role="治疗"], :root[data-theme="light"] .record-history.card-view.role-color-enabled > .record-item[data-role="治疗"], :root[data-theme="white"] .record-history.card-view.role-color-enabled > .record-item[data-role="治疗"] {
+  --role-card-base: #245b43;
+  --role-card-accent: #69a780;
+  --role-control-bg: #1b4633;
+  --role-control-hover: #2b694c;
+  --role-control-text: #f1faf3;
+  --role-placeholder: #c1ddca;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled > .record-item[data-role="DPS"], :root[data-theme="light"] .record-history.card-view.role-color-enabled > .record-item[data-role="DPS"], :root[data-theme="white"] .record-history.card-view.role-color-enabled > .record-item[data-role="DPS"] {
+  --role-card-base: #713b40;
+  --role-card-accent: #c17b80;
+  --role-control-bg: #4b2b31;
+  --role-control-hover: #754047;
+  --role-control-text: #fff4f4;
+  --role-placeholder: #e4c5c7;
+}
+/* 第六十一阶段：浅色与透明白主题的卡片编辑控件，统一沿用深色主题职能色阶。
+   只覆盖颜色变量；不触碰尺寸、边框宽度、布局、间距或瀑布流属性。 */
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled > .record-item[data-role="坦克"], :root[data-theme="light"] .record-history.card-view.role-color-enabled > .record-item[data-role="坦克"], :root[data-theme="white"] .record-history.card-view.role-color-enabled > .record-item[data-role="坦克"] {
+  --role-btn-bg: #315f91;
+  --role-btn-hover: #3c70a8;
+  --role-btn-text: #f4f8ff;
+  --role-input-bg: #183653;
+  --role-input-text: #f2f6fc;
+  --role-input-border: #668db8;
+  --role-placeholder: #c1d1e2;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled > .record-item[data-role="治疗"], :root[data-theme="light"] .record-history.card-view.role-color-enabled > .record-item[data-role="治疗"], :root[data-theme="white"] .record-history.card-view.role-color-enabled > .record-item[data-role="治疗"] {
+  --role-btn-bg: #347a57;
+  --role-btn-hover: #408d65;
+  --role-btn-text: #f3fff6;
+  --role-input-bg: #183f2d;
+  --role-input-text: #f1faf3;
+  --role-input-border: #69a780;
+  --role-placeholder: #c1ddca;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled > .record-item[data-role="DPS"], :root[data-theme="light"] .record-history.card-view.role-color-enabled > .record-item[data-role="DPS"], :root[data-theme="white"] .record-history.card-view.role-color-enabled > .record-item[data-role="DPS"] {
+  --role-btn-bg: #914b50;
+  --role-btn-hover: #a65a60;
+  --role-btn-text: #fff5f5;
+  --role-input-bg: #492a30;
+  --role-input-text: #fff4f4;
+  --role-input-border: #c17b80;
+  --role-placeholder: #e4c5c7;
+}
+:root[data-theme="dark"] .record-history.card-view:not(.role-color-enabled) .record-item:not([data-role=""]) .record-editor input[type="file"]::file-selector-button {
+  background: #303030 !important;
+  color: #dcdcdc !important;
+  border-color: #4a4235 !important;
+}
+:root[data-theme="dark"] .record-history.card-view:not(.role-color-enabled) .record-item:not([data-role=""]) .record-editor input[type="file"]::file-selector-button:hover {
+  background: #404040 !important;
+}
+:root[data-theme="light"] .record-history.card-view:not(.role-color-enabled) .record-item:not([data-role=""]) .record-editor input[type="file"]::file-selector-button {
+  background: #4a3d32 !important;
+  color: #ebd9ba !important;
+  border-color: #6b5337 !important;
+}
+:root[data-theme="light"] .record-history.card-view:not(.role-color-enabled) .record-item:not([data-role=""]) .record-editor input[type="file"]::file-selector-button:hover {
+  background: #65513d !important;
+  color: #fff0d2 !important;
+}
+:root[data-theme="white"] .record-history.card-view:not(.role-color-enabled) .record-item:not([data-role=""]) .record-editor input[type="file"]::file-selector-button {
+  background: #ccc !important;
+  color: #333 !important;
+  border-color: rgba(160,160,160,.6) !important;
+}
+:root[data-theme="white"] .record-history.card-view:not(.role-color-enabled) .record-item:not([data-role=""]) .record-editor input[type="file"]::file-selector-button:hover {
+  background: #bcbcbc !important;
+  color: #222 !important;
+}
+/* 第六十六阶段：修正第六十五阶段变量覆盖优先级错误。
+   旧规则缺少主题选择器，优先级低于前面的 :root[data-theme] 变量定义，导致新色值没有生效。
+   这里只调整已开启职能着色时的按钮底色；不改文字、边框、尺寸、阴影、布局或交互逻辑。 */
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  --role-btn-bg: #274e78;
+  --role-btn-hover: #2e5b87;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  --role-btn-bg: #286343;
+  --role-btn-hover: #326f4e;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  --role-btn-bg: #743b40;
+  --role-btn-hover: #84464b;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  --role-btn-bg: #5e7fa5;
+  --role-btn-hover: #527395;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  --role-btn-bg: #658f72;
+  --role-btn-hover: #567e63;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  --role-btn-bg: #a96e6e;
+  --role-btn-hover: #965e5e;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  --role-btn-bg: #38628e;
+  --role-btn-hover: #2f557d;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  --role-btn-bg: #3d704e;
+  --role-btn-hover: #326242;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  --role-btn-bg: #894248;
+  --role-btn-hover: #78383e;
+}
+/* 三个主题分别明确指定更深的坦克蓝、治疗绿、DPS红；不依赖主题继承或旧规则。 */
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled > .record-item[data-role="坦克"] {
+  --role-btn-bg: #23486f;
+  --role-btn-hover: #2b5885;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled > .record-item[data-role="治疗"] {
+  --role-btn-bg: #205638;
+  --role-btn-hover: #286a45;
+}
+:root[data-theme="dark"] .record-history.card-view.role-color-enabled > .record-item[data-role="DPS"] {
+  --role-btn-bg: #71363c;
+  --role-btn-hover: #854149;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled > .record-item[data-role="坦克"] {
+  --role-btn-bg: #294f76;
+  --role-btn-hover: #315f8d;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled > .record-item[data-role="治疗"] {
+  --role-btn-bg: #245d3d;
+  --role-btn-hover: #2e704b;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled > .record-item[data-role="DPS"] {
+  --role-btn-bg: #783a40;
+  --role-btn-hover: #8b474e;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled > .record-item[data-role="坦克"] {
+  --role-btn-bg: #24496f;
+  --role-btn-hover: #2e5a82;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled > .record-item[data-role="治疗"] {
+  --role-btn-bg: #20563a;
+  --role-btn-hover: #2b6845;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled > .record-item[data-role="DPS"] {
+  --role-btn-bg: #71363d;
+  --role-btn-hover: #824149;
+}
+/* 文件选择图标在浅色底上使用深色线条，避免白色图标对比不足。 */
+:root[data-theme="white"] .record-history.card-view > .record-item .record-editor input[type="file"]::file-selector-button {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15.5v4h16v-4' fill='none' stroke='%23333333' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+}
+/* 列表编辑器与 .record-editor 是同一个元素，不能写成父子选择器。 */
+:root[data-theme="light"] .record-history:not(.card-view) .table-record-editor input[type="file"]::file-selector-button {
+  color: #ebd9ba !important;
+  background: #4a3d32 !important;
+  border: 1px solid #6b5337 !important;
+}
+:root[data-theme="light"] .record-history:not(.card-view) .table-record-editor input[type="file"]::file-selector-button:hover {
+  color: #fff0d2 !important;
+  background: #65513d !important;
+}
+/* 透明白主题的职业/副本候选下拉栏：整体改为明亮白底，避免容器露出深色底。 */
+:root[data-theme="white"] .candidate-list {
+  background: rgba(255,255,255,.98) !important;
+  box-shadow: 0 8px 18px rgba(0,0,0,.10) !important;
+}
+:root[data-theme="white"] .candidate-list .candidate-option, :root[data-theme="white"] .candidate-list .candidate-empty {
+  background: rgba(255,255,255,.98) !important;
+  color: #333333 !important;
+}
+:root[data-theme="white"] .candidate-list .candidate-option:hover, :root[data-theme="white"] .candidate-list .candidate-option:focus {
+  background: #f2f2f2 !important;
+  color: #222222 !important;
+}
+/* 仅浅色主题：外框沿用深色主题的金色，轻微加粗。 */
+:root[data-theme="light"] .page {
+  border: 1.5px solid #80683f !important;
+}
+/* 浅色主题最外层页面框：明确设置边框宽度与颜色，并去掉造成假边框观感的外圈描边阴影。 */
+:root[data-theme="light"] body > .page, :root[data-theme="light"] .page {
+  border: 2px solid #80683f !important;
+  outline: 0 !important;
+  box-shadow: inset 0 1px rgba(255,255,255,.32), 0 6px 18px rgba(74,61,50,.16) !important;
+}
+/* 浅色主题：背景增加与深色主题相呼应的多层暖金渐变和柔和高光。 */
+:root[data-theme="light"] body {
+  background: radial-gradient(ellipse at 12% 4%, rgba(255,248,225,.72) 0, rgba(255,248,225,0) 34%),
+    radial-gradient(ellipse at 88% 18%, rgba(190,151,91,.16) 0, rgba(190,151,91,0) 38%),
+    linear-gradient(145deg, #f0e1c5 0%, #e8d4b0 46%, #e3cba2 100%) !important;
+  background-attachment: fixed !important;
+}
+:root[data-theme="light"] .page {
+  background: linear-gradient(132deg, rgba(255,250,235,.74) 0%, rgba(239,222,190,.66) 24%, rgba(224,203,167,.76) 62%, rgba(246,231,201,.72) 100%),
+    var(--panel) !important;
+  border: 1px solid #80683f !important;
+  outline: 1px solid rgba(255,239,195,.68) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 1px rgba(107,83,55,.38),
+    0 0 12px rgba(174,132,66,.22),
+    inset 0 1px 0 rgba(255,255,255,.88),
+    inset 0 0 24px rgba(255,247,224,.24),
+    0 8px 24px rgba(74,61,50,.24) !important;
+}
+:root[data-theme="light"] .panel, :root[data-theme="light"] .statistics-card, :root[data-theme="light"] .top-duties-card, :root[data-theme="light"] .roulette-rate-card, :root[data-theme="light"] .achievement-card {
+  background: linear-gradient(145deg, rgba(250,239,215,.96), rgba(222,201,165,.96) 58%, rgba(238,220,187,.96)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.72),
+    inset 0 -1px 0 rgba(135,103,58,.10),
+    0 3px 9px rgba(74,61,50,.13) !important;
+}
+:root[data-theme="light"] .statistics-section-heading h3, :root[data-theme="light"] .statistics-card h4 {
+  text-shadow: 0 1px 0 rgba(255,255,255,.48);
+}
+/* 第七十六阶段：彻底移除第七十四阶段遗留的浅色主题白金渐变卡片底色。 */
+:root[data-theme="light"] .panel, :root[data-theme="light"] .statistics-card, :root[data-theme="light"] .top-duties-card, :root[data-theme="light"] .roulette-rate-card, :root[data-theme="light"] .achievement-card {
+  background: var(--panel) !important;
+  background-image: none !important;
+}
+/* 第七十五阶段：按深色主题原参数还原浅色外框，去除浅色背景渐变，并精简职能按钮。 */
+:root[data-theme="light"] body {
+  background: var(--bg) !important;
+  background-image: none !important;
+  background-attachment: initial !important;
+}
+:root[data-theme="light"] .page {
+  /* 外框参数直接沿用基础深色主题 .page，不再使用棕色粗框。 */
+  border: 1px solid #80683f !important;
+  outline: 0 !important;
+  background: rgba(224,203,167,.42) !important;
+  background-image: none !important;
+  box-shadow: 0 0 0 1px rgba(205,167,96,.10), inset 0 1px rgba(229,193,88,.16), 0 8px 24px rgba(0,0,0,.38) !important;
+}
+/* 第七十七阶段：浅色主题大容器去除浮雕式内侧高光。
+   保留外部投影层次，但不再使用内侧亮边、内阴影或标题高光。 */
+:root[data-theme="light"] .page {
+  box-shadow: 0 8px 24px rgba(0,0,0,.38) !important;
+}
+:root[data-theme="light"] .panel, :root[data-theme="light"] .statistics-card, :root[data-theme="light"] .top-duties-card, :root[data-theme="light"] .roulette-rate-card, :root[data-theme="light"] .achievement-card {
+  box-shadow: 0 3px 9px rgba(74,61,50,.13) !important;
+}
+:root[data-theme="light"] .statistics-section-heading h3, :root[data-theme="light"] .statistics-card h4 {
+  text-shadow: none !important;
+}
+:root[data-theme="light"] .activity-period-switch {
+  --tab-active-bg: #4a3d32;
+}
+:root[data-theme="white"] .activity-period-switch {
+  --tab-active-bg: #555;
+}
+:root[data-theme="light"] .daily-trend-switch {
+  --tab-active-bg: #4a3d32;
+}
+:root[data-theme="white"] .daily-trend-switch {
+  --tab-active-bg: #555;
+}
+:root[data-theme="light"] .activity-period-switch,
+:root[data-theme="light"] .daily-trend-switch {
+  --tab-active-bg: #d7c7a7;
+  background: #e9e0d0 !important;
+  border-color: #c9b78f !important;
+}
+:root[data-theme="light"] .activity-period-switch button.active,
+:root[data-theme="light"] .daily-trend-switch button.active {
+  color: #6d4d20 !important;
+}
+:root[data-theme="white"] .activity-period-switch,
+:root[data-theme="white"] .daily-trend-switch {
+  --tab-active-bg: rgba(255,255,255,.30);
+  background: rgba(35,35,35,.34) !important;
+  border-color: rgba(255,255,255,.35) !important;
+}
+:root[data-theme="white"] .activity-period-switch button,
+:root[data-theme="white"] .activity-period-switch button.active,
+:root[data-theme="white"] .daily-trend-switch button,
+:root[data-theme="white"] .daily-trend-switch button.active {
+  color: #fff !important;
+  text-shadow: 0 1px 3px rgba(0,0,0,.65);
+}
+:root[data-theme="white"] {
+  --role-tank-chart: #5798e8;
+  --role-healer-chart: #55c77e;
+  --role-dps-chart: #f06b6b;
+}
+:root[data-theme="dark"] {
+  --role-tank-chart: #315f9c;
+  --role-healer-chart: #39845a;
+  --role-dps-chart: #b94b4b;
+}
+:root[data-theme="light"] {
+  --role-tank-chart: #376eae;
+  --role-healer-chart: #398b5c;
+  --role-dps-chart: #c24f4f;
+}
+:root[data-theme="white"] .activity-pie {
+  filter: brightness(1.38) saturate(1.2);
+}
+:root[data-theme="light"] .daily-trend-chart {
+  scrollbar-color: #c8b58d #e9dfca;
+}
+:root[data-theme="light"] .daily-trend-chart::-webkit-scrollbar-track {
+  background: #e9dfca;
+}
+:root[data-theme="light"] .daily-trend-chart::-webkit-scrollbar-thumb {
+  background: #c8b58d;
+  border-color: #e9dfca;
+}
+:root[data-theme="white"] .daily-trend-chart {
+  scrollbar-color: #b99736 rgba(255,255,255,.55);
+}
+:root[data-theme="white"] .daily-trend-chart::-webkit-scrollbar-track {
+  background: rgba(255,255,255,.55);
+}
+:root[data-theme="white"] .daily-trend-chart::-webkit-scrollbar-thumb {
+  background: #b99736;
+  border-color: rgba(255,255,255,.55);
+}
+:root[data-theme="dark"] .activity-period-switch,
+:root[data-theme="dark"] .daily-trend-switch {
+  --tab-active-bg: #45413a;
+}
+:root[data-theme="light"] .activity-period-switch,
+:root[data-theme="light"] .daily-trend-switch {
+  --tab-active-bg: #4a3d32;
+  background: #cbb58f !important;
+}
+:root[data-theme="light"] .activity-period-switch button.active,
+:root[data-theme="light"] .daily-trend-switch button.active {
+  color: #ebd9ba !important;
+}
+:root[data-theme="white"] .activity-period-switch,
+:root[data-theme="white"] .daily-trend-switch {
+  --tab-active-bg: #555;
+  background: #ddd !important;
+}
+:root[data-theme="white"] .activity-period-switch button.active,
+:root[data-theme="white"] .daily-trend-switch button.active {
+  color: #fff !important;
+}
+:root[data-theme="light"] .daily-trend-svg .trend-gridline {
+  stroke: #d8cbb3 !important;
+  opacity: .62 !important;
+}
+/* 透明白主题：未选中滑块文字保持深灰，选中后才变白；不添加文字阴影 */
+:root[data-theme="white"] .activity-period-switch button,
+:root[data-theme="white"] .daily-trend-switch button {
+  color: #555 !important;
+  text-shadow: none !important;
+}
+:root[data-theme="white"] .activity-period-switch button.active,
+:root[data-theme="white"] .daily-trend-switch button.active {
+  color: #fff !important;
+  text-shadow: none !important;
+}
+:root[data-theme="white"] .activity-period-switch button:hover,
+:root[data-theme="white"] .activity-period-switch button:focus-visible,
+:root[data-theme="white"] .daily-trend-switch button:hover,
+:root[data-theme="white"] .daily-trend-switch button:focus-visible {
+  color: #555 !important;
+  text-shadow: none !important;
+}
+:root[data-theme="white"] .activity-period-switch button.active:hover,
+:root[data-theme="white"] .activity-period-switch button.active:focus-visible,
+:root[data-theme="white"] .daily-trend-switch button.active:hover,
+:root[data-theme="white"] .daily-trend-switch button.active:focus-visible {
+  color: #fff !important;
+}
+/* 职能色直接落在卡片背景上，避免依赖 color-mix 的混色结果而显得像未着色。 */
+:root[data-theme="dark"] .activity-duty-card.role-tank {
+  background: rgba(49,95,156,.42);
+  border-color: rgba(91,145,211,.72);
+}
+:root[data-theme="dark"] .activity-duty-card.role-healer {
+  background: rgba(57,132,90,.42);
+  border-color: rgba(91,183,128,.72);
+}
+:root[data-theme="dark"] .activity-duty-card.role-dps {
+  background: rgba(185,75,75,.42);
+  border-color: rgba(220,112,112,.72);
+}
+:root[data-theme="white"] .activity-duty-card.role-tank {
+  background: #d7e5f5;
+  border-color: #a5bfdc;
+}
+:root[data-theme="white"] .activity-duty-card.role-healer {
+  background: #d8eddf;
+  border-color: #a6cdb2;
+}
+:root[data-theme="white"] .activity-duty-card.role-dps {
+  background: #f2dada;
+  border-color: #dcb0b0;
+}
+:root[data-theme="light"] .comment-editor {
+  background: #ead8b7;
+  color: var(--text);
+}
+:root[data-theme="light"] .comment-editor:hover {
+  background: #f0dfc1;
+}
+:root[data-theme="light"] .comment-editor:focus {
+  background: #f3e4c9;
+}
+:root[data-theme="white"] .comment-editor {
+  background: rgba(255,255,255,.78);
+  color: #333;
+}
+:root[data-theme="white"] .comment-editor:focus {
+  background: #fff;
+}
+:root[data-theme="light"] .sticker-picker-tabs button,
+:root[data-theme="white"] .sticker-picker-tabs button {
+  background: transparent !important;
+  color: #59452f !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+:root[data-theme="light"] .sticker-picker-tabs button.active,
+:root[data-theme="white"] .sticker-picker-tabs button.active {
+  background: transparent !important;
+  color: #9a6b25 !important;
+  font-weight: 700;
+}
+:root[data-theme="light"] .sticker-picker-close,
+:root[data-theme="white"] .sticker-picker-close {
+  background: transparent !important;
+  color: #65513d !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+:root[data-theme="light"] .sticker-picker-close:hover,
+:root[data-theme="white"] .sticker-picker-close:hover {
+  background: rgba(90,65,35,.10) !important;
+  color: #342719 !important;
+}
+:root[data-theme="light"] .activity-duty-card,
+:root[data-theme="white"] .activity-duty-card {
+  color: #30271f !important;
+}
+:root[data-theme="light"] .activity-duty-index,
+:root[data-theme="white"] .activity-duty-index {
+  color: #594a3b !important;
+}
+/* 浅色主题沿用纯色半透明职能底色，不使用渐变。 */
+:root[data-theme="light"] .activity-duty-card.role-tank {
+  background: rgba(65,116,174,.25) !important;
+  border-color: rgba(54,103,158,.58) !important;
+}
+:root[data-theme="light"] .activity-duty-card.role-healer {
+  background: rgba(61,139,91,.25) !important;
+  border-color: rgba(48,119,76,.58) !important;
+}
+:root[data-theme="light"] .activity-duty-card.role-dps {
+  background: rgba(183,75,75,.25) !important;
+  border-color: rgba(157,55,55,.58) !important;
+}
+:root[data-theme="white"] .activity-duty-card.role-tank {
+  background: #b8d0ed !important;
+  border-color: #789dc8 !important;
+}
+:root[data-theme="white"] .activity-duty-card.role-healer {
+  background: #b9ddc4 !important;
+  border-color: #7eae8c !important;
+}
+:root[data-theme="white"] .activity-duty-card.role-dps {
+  background: #e9bcbc !important;
+  border-color: #c98686 !important;
+}
+:root[data-theme="light"] .sticker-picker-grid .custom-sticker-option,
+:root[data-theme="light"] .sticker-picker-grid .custom-sticker-option:hover,
+:root[data-theme="light"] .sticker-picker-grid .custom-sticker-option:focus,
+:root[data-theme="light"] .sticker-picker-grid .custom-sticker-option:focus-visible,
+:root[data-theme="light"] .sticker-picker-grid .custom-sticker-option:active,
+:root[data-theme="white"] .sticker-picker-grid .custom-sticker-option,
+:root[data-theme="white"] .sticker-picker-grid .custom-sticker-option:hover,
+:root[data-theme="white"] .sticker-picker-grid .custom-sticker-option:focus,
+:root[data-theme="white"] .sticker-picker-grid .custom-sticker-option:focus-visible,
+:root[data-theme="white"] .sticker-picker-grid .custom-sticker-option:active {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none;
+}
+:root[data-theme="light"] .sticker-picker-tabs button.sticker-category-tab,
+:root[data-theme="light"] .sticker-picker-tabs button.sticker-custom-tab,
+:root[data-theme="white"] .sticker-picker-tabs button.sticker-category-tab,
+:root[data-theme="white"] .sticker-picker-tabs button.sticker-custom-tab {
+  background: transparent !important;
+  color: #59452f !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+:root[data-theme="light"] .sticker-picker-tabs button.sticker-category-tab.active,
+:root[data-theme="light"] .sticker-picker-tabs button.sticker-custom-tab.active,
+:root[data-theme="white"] .sticker-picker-tabs button.sticker-category-tab.active,
+:root[data-theme="white"] .sticker-picker-tabs button.sticker-custom-tab.active {
+  color: #9a6b25 !important;
+}
+/* 第一百五十五阶段：修正副本排行“展开其余”按钮在浅色主题的背景。 */
+:root[data-theme="light"] .top-duties-card .top-duties-expand-button,
+:root[data-theme="light"] .top-duties-card .top-duties-expand-button:hover,
+:root[data-theme="light"] .top-duties-card .top-duties-expand-button:focus,
+:root[data-theme="light"] .top-duties-card .top-duties-expand-button:focus-visible,
+:root[data-theme="white"] .top-duties-card .top-duties-expand-button,
+:root[data-theme="white"] .top-duties-card .top-duties-expand-button:hover,
+:root[data-theme="white"] .top-duties-card .top-duties-expand-button:focus,
+:root[data-theme="white"] .top-duties-card .top-duties-expand-button:focus-visible {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+:root[data-theme="light"] .top-duties-card .top-duties-expand-button {
+  color: var(--gold);
+}
+:root[data-theme="white"] .top-duties-card .top-duties-expand-button {
+  color: var(--gold);
+}
+:root[data-theme="light"] .top-duties-card .top-duties-expand-button:hover,
+:root[data-theme="light"] .top-duties-card .top-duties-expand-button:focus-visible,
+:root[data-theme="white"] .top-duties-card .top-duties-expand-button:hover,
+:root[data-theme="white"] .top-duties-card .top-duties-expand-button:focus-visible {
+  color: var(--text);
+}
+/* 第一百五十六阶段：当日统计卡片收起按钮在浅色主题下保持透明。 */
+:root[data-theme="light"] .activity-collapse-button,
+:root[data-theme="light"] .activity-collapse-button:hover,
+:root[data-theme="light"] .activity-collapse-button:focus,
+:root[data-theme="light"] .activity-collapse-button:focus-visible,
+:root[data-theme="white"] .activity-collapse-button,
+:root[data-theme="white"] .activity-collapse-button:hover,
+:root[data-theme="white"] .activity-collapse-button:focus,
+:root[data-theme="white"] .activity-collapse-button:focus-visible {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+:root[data-theme="light"] .activity-collapse-button,
+:root[data-theme="white"] .activity-collapse-button {
+  color: var(--muted) !important;
+}
+:root[data-theme="light"] .activity-collapse-button:hover,
+:root[data-theme="light"] .activity-collapse-button:focus-visible,
+:root[data-theme="white"] .activity-collapse-button:hover,
+:root[data-theme="white"] .activity-collapse-button:focus-visible {
+  color: var(--gold-bright) !important;
+}
+/* 第一百六十二阶段：修复浅色主题编辑感言框，并提高浅色主题进度条对比度。 */
+:root[data-theme="light"] .record-history.card-view:not(.role-color-enabled) .record-item .record-editor .comment-editor,
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role=""] .record-editor .comment-editor {
+  background: #ead8b7 !important;
+  color: #3a2d22 !important;
+}
+:root[data-theme="light"] .record-history.card-view:not(.role-color-enabled) .record-item .record-editor .comment-editor:hover,
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role=""] .record-editor .comment-editor:hover {
+  background: #f0dfc1 !important;
+  color: #3a2d22 !important;
+}
+:root[data-theme="light"] .record-history.card-view:not(.role-color-enabled) .record-item .record-editor .comment-editor:focus,
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role=""] .record-editor .comment-editor:focus {
+  background: #f3e4c9 !important;
+  color: #3a2d22 !important;
+}
+:root[data-theme="white"] .record-history.card-view:not(.role-color-enabled) .record-item .record-editor .comment-editor,
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role=""] .record-editor .comment-editor {
+  background: rgba(255,255,255,.88) !important;
+  color: #333 !important;
+}
+:root[data-theme="white"] .record-history.card-view:not(.role-color-enabled) .record-item .record-editor .comment-editor:hover,
+:root[data-theme="white"] .record-history.card-view:not(.role-color-enabled) .record-item .record-editor .comment-editor:focus,
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role=""] .record-editor .comment-editor:hover,
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role=""] .record-editor .comment-editor:focus {
+  background: #fff !important;
+  color: #333 !important;
+}
+/* 职能着色卡片的感言框继续继承卡片上的 --role-input-* 变量；
+   普通主题感言框规则仅作用于未启用职能着色或无职能信息的卡片。 */
+:root[data-theme="light"] .rate-track,
+:root[data-theme="light"] .top-duty-track,
+:root[data-theme="light"] .achievement-progress {
+  background: #756052 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+:root[data-theme="light"] .rate-track span,
+:root[data-theme="light"] .top-duty-track span,
+:root[data-theme="light"] .achievement-progress span {
+  background: linear-gradient(90deg,#b58a3f 0%,#c99f50 62%,#d7b66c 100%) !important;
+}
+/* 浅色与透明白主题：主题菜单选项不显示背景色 */
+:root[data-theme="light"] .theme-menu button,
+:root[data-theme="light"] .theme-menu button:hover,
+:root[data-theme="light"] .theme-menu button:focus,
+:root[data-theme="light"] .theme-menu button:focus-visible,
+:root[data-theme="light"] .theme-menu button:active,
+:root[data-theme="light"] .theme-menu button.active,
+:root[data-theme="white"] .theme-menu button,
+:root[data-theme="white"] .theme-menu button:hover,
+:root[data-theme="white"] .theme-menu button:focus,
+:root[data-theme="white"] .theme-menu button:focus-visible,
+:root[data-theme="white"] .theme-menu button:active,
+:root[data-theme="white"] .theme-menu button.active {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+/* 浅色与透明白主题：主题菜单文字保持清晰，焦点仅改变文字颜色 */
+:root[data-theme="light"] .theme-menu button,
+:root[data-theme="light"] .theme-menu button:hover,
+:root[data-theme="light"] .theme-menu button:focus,
+:root[data-theme="light"] .theme-menu button:focus-visible,
+:root[data-theme="light"] .theme-menu button:active,
+:root[data-theme="light"] .theme-menu button.active {
+  color: var(--text) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+:root[data-theme="light"] .theme-menu button:hover,
+:root[data-theme="light"] .theme-menu button:focus-visible,
+:root[data-theme="light"] .theme-menu button.active {
+  color: var(--gold) !important;
+}
+:root[data-theme="white"] .theme-menu button,
+:root[data-theme="white"] .theme-menu button:hover,
+:root[data-theme="white"] .theme-menu button:focus,
+:root[data-theme="white"] .theme-menu button:focus-visible,
+:root[data-theme="white"] .theme-menu button:active,
+:root[data-theme="white"] .theme-menu button.active {
+  color: var(--text) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+:root[data-theme="white"] .theme-menu button:hover,
+:root[data-theme="white"] .theme-menu button:focus-visible,
+:root[data-theme="white"] .theme-menu button.active {
+  color: var(--gold) !important;
+}
+:root[data-theme="light"] .theme-menu button:hover,
+:root[data-theme="light"] .theme-menu button:focus,
+:root[data-theme="light"] .theme-menu button:focus-visible,
+:root[data-theme="light"] .theme-menu button:active,
+:root[data-theme="white"] .theme-menu button:hover,
+:root[data-theme="white"] .theme-menu button:focus,
+:root[data-theme="white"] .theme-menu button:focus-visible,
+:root[data-theme="white"] .theme-menu button:active {
+  background: rgba(0,0,0,.08) !important;
+}
+/* 第一百八十一阶段：浅色与透明白主题的当日副本排行信息行取消整行底色，保留条形轨道本身。 */
+:root[data-theme="light"] .activity-day-duty-rank-row,
+:root[data-theme="light"] .activity-day-duty-rank-row:hover,
+:root[data-theme="light"] .activity-day-duty-rank-row:focus,
+:root[data-theme="light"] .activity-day-duty-rank-row:focus-visible,
+:root[data-theme="white"] .activity-day-duty-rank-row,
+:root[data-theme="white"] .activity-day-duty-rank-row:hover,
+:root[data-theme="white"] .activity-day-duty-rank-row:focus,
+:root[data-theme="white"] .activity-day-duty-rank-row:focus-visible {
+  background: transparent !important;
+}
+
+
+/* 统计模块两组职能筛选共用语义色；主题只影响“全部”按钮，不覆盖坦克/治疗/DPS。 */
+:root[data-theme] .role-segment-switch button[data-role="坦克"],
+:root[data-theme] .role-segment-switch button[data-role="坦克"]:hover {
+  background: #315f9c;
+}
+:root[data-theme] .role-segment-switch button[data-role="治疗"],
+:root[data-theme] .role-segment-switch button[data-role="治疗"]:hover {
+  background: #39845a;
+}
+:root[data-theme] .role-segment-switch button[data-role="DPS"],
+:root[data-theme] .role-segment-switch button[data-role="DPS"]:hover {
+  background: #b94b4b;
+}
+
+:root[data-theme] button.count-display {
+  background: transparent;
+  color: var(--gold-bright);
+  box-shadow: none;
+}
+:root[data-theme] button.count-display:hover,
+:root[data-theme] button.count-display.insert-mode {
+  background: transparent;
+  color: var(--gold-bright);
+}

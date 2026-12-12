@@ -6,6 +6,7 @@
   <title>个人导随记录</title>
   <script>try{document.documentElement.dataset.theme=localStorage.getItem("ff14DiaryTheme")||"dark";}catch(e){document.documentElement.dataset.theme="dark";}</script>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/themes.css">
   <script src="vendor/xlsx.full.min.js"></script>
   <script defer src="js/excel.js"></script>
   <script defer src="js/main.js"></script>
@@ -41,8 +42,8 @@
 
     <section class="panel entry-panel">
       <div class="section-heading">
-        <h2>新增导随记录</h2>
-        <p id="nextCount" class="count-display">—</p>
+        <h2 id="entryTitle">新增导随记录</h2>
+        <button id="nextCount" class="count-display" type="button" title="点击指定插入编号">—</button>
       </div>
       <div class="compact-fields">
         <div class="field date-field">
@@ -61,12 +62,18 @@
       </div>
       <div class="field duty-field">
         <label for="dutyInput">副本</label>
-        <input id="dutyInput" type="text" placeholder="" autocomplete="off">
+        <div class="duty-input-row">
+          <input id="dutyInput" type="text" placeholder="" autocomplete="off">
+          <button id="dutyWaveButton" class="duty-wave-button" type="button" title="填入讨伐彷徨死灵" aria-label="填入讨伐彷徨死灵">波</button>
+        </div>
         <div id="dutyCandidates" class="match-result" hidden></div>
       </div>
       <div class="field">
         <label for="commentInput">感言</label>
-        <textarea id="commentInput" rows="4" placeholder="记录这次导随的感想……"></textarea>
+        <div class="comment-editor-wrap">
+          <div id="commentInput" class="comment-editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="记录这次导随的感想……"></div>
+          <button class="sticker-trigger" type="button" data-sticker-trigger="commentInput" aria-label="插入表情包" title="表情包">☺</button>
+        </div>
       </div>
       <div class="field image-field">
         <label for="imageInput" class="image-picker-label">＋ 添加图片（可多选）<input id="imageInput" type="file" accept="image/*" multiple></label>
@@ -74,14 +81,13 @@
       </div>
       <div class="actions form-actions">
         <button id="saveRecordButton" type="button" disabled>保存</button>
+        <div class="batch-save-row">
+          <button id="batchSaveButton" type="button" disabled>批量保存</button>
+          <input id="batchSaveQuantity" type="number" min="1" max="500" value="10" aria-label="批量保存数量">
+        </div>
         <button id="clearFormButton" type="button" class="secondary-button">清空</button>
       </div>
       <p id="formMessage" class="hint">选择项目文件夹后，自动读取其中 data 文件夹里的 Excel。</p>
-      <div class="empty-record-entry" aria-label="添加空记录">
-        <label for="emptyRecordQuantity">空记录数量</label>
-        <input id="emptyRecordQuantity" type="number" min="1" max="500" value="1">
-        <button id="addEmptyRecordsButton" type="button" disabled>添加空记录</button>
-      </div>
     </section>
 
     <nav class="content-tabs" role="tablist" aria-label="导随记录与统计切换">
@@ -113,6 +119,28 @@
           <button id="recordRoleColorButton" class="record-role-color-button" type="button" aria-pressed="false" title="按职能为记录着色" aria-label="按职能为记录着色"><span></span></button>
         </div>
       </div>
+      <section class="statistics-group recent-activity-group">
+        <article class="statistics-card daily-trend-card">
+          <div class="activity-topline">
+            <div class="activity-total"><strong id="activityCount">0</strong><span>次</span><span id="activityPeriodLabel">当日</span></div>
+            <div class="activity-topline-actions">
+              <div class="activity-controls activity-chart-toolbar" id="activityChartToolbar" hidden>
+                <div class="daily-trend-switch" role="group" aria-label="图表样式"><button type="button" data-chart="line" class="active" aria-label="折线样式" title="折线"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 9 11l4 3 8-9"/><path d="M16 5h5v5"/></svg></button><button type="button" data-chart="bar" aria-label="柱形样式" title="柱形"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11h4v9M10 20V5h4v15M16 20v-7h4v7M2 20h20"/></svg></button></div>
+              </div>
+              <button type="button" id="activityCollapseButton" class="activity-collapse-button" aria-expanded="true" aria-controls="activityCollapsibleContent" title="收起统计内容" aria-label="收起统计内容"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            </div>
+          </div>
+          <div id="activityCollapsibleContent" class="activity-collapsible-content">
+            <div class="activity-card-head">
+              <div class="activity-period-switch" id="activityPeriodSwitch" role="group" aria-label="统计范围">
+                <button type="button" data-period="day" class="active">当日</button><button type="button" data-period="week">最近7天</button><button type="button" data-period="month">本月</button><button type="button" data-period="all">总次数</button>
+              </div>
+            </div>
+            <div class="activity-controls"><select id="activityDayPreset" aria-label="选择日期"><option value="today">今日</option><option value="yesterday">昨日</option><option value="custom">指定日期</option></select><input id="activityCustomDate" type="date" aria-label="指定统计日期" hidden></div>
+            <div id="dailyTrendChart" class="daily-trend-chart"></div>
+          </div>
+        </article>
+      </section>
       <div id="recordHistory" class="record-history"><p class="empty-history">连接项目文件夹后，这里会显示 Excel 中的导随记录。</p></div>
     </section>
     <section class="statistics-section" id="statisticsSection" role="tabpanel" aria-labelledby="statisticsTabButton" hidden>
@@ -133,8 +161,8 @@
         <div class="statistics-section-heading"><h3>副本排行</h3></div>
         <article class="statistics-card top-duties-card">
           <div class="top-duties-toolbar">
-            <h4 class="top-duties-title">副本出现数量 TOP 10</h4>
-            <div class="top-duties-controls"><select id="topDutiesMode" class="statistics-select" aria-label="副本排行范围"><option value="all">总 TOP 10</option></select></div>
+            <h4 class="top-duties-title">副本出现数量</h4>
+            <div class="top-duties-controls"><select id="topDutiesMode" class="statistics-select" aria-label="副本类型"><option value="all">全部副本</option></select><button type="button" id="topDutiesExpandButton" class="top-duties-expand-button" aria-expanded="false" aria-controls="topDutiesOverflow" hidden>展开其余副本</button></div>
           </div>
           <div id="topDutiesList" class="top-duties-list"></div>
         </article>
@@ -146,6 +174,17 @@
     </section>
     <footer>Excel 固定读取并写入项目文件夹/data 中的工作簿；每次新增或编辑都会完整写入并从磁盘重新核验。</footer>
   </main>
+
+
+  <div id="stickerPicker" class="sticker-picker" hidden role="dialog" aria-label="选择表情包">
+    <div class="sticker-picker-panel">
+      <div class="sticker-picker-topbar">
+        <div id="stickerPickerTabs" class="sticker-picker-tabs" role="tablist" aria-label="表情分类"></div>
+        <button type="button" id="closeStickerPicker" class="sticker-picker-close" aria-label="关闭">×</button>
+      </div>
+      <div id="stickerPickerGrid" class="sticker-picker-grid"></div>
+    </div>
+  </div>
 
   <div id="imageViewer" class="image-viewer" hidden role="dialog" aria-modal="true" aria-label="图片预览">
     <button id="closeImageViewer" class="image-viewer-close" type="button" aria-label="关闭图片预览">×</button>

@@ -87,6 +87,7 @@ const DB_NAME = "ff14-duty-manager";
 const STORE_NAME = "settings";
 const HANDLE_KEY = "excelFileHandle";
 const PROJECT_KEY = "projectDirectoryHandle";
+let insertAtCount = null;
 
 function openHandleDatabase() {
   return new Promise((resolve, reject) => {
@@ -356,6 +357,7 @@ async function loadSelectedWorkbook() {
   try {
     if (!window.XLSX) throw new Error("没有加载内置 Excel 解析库，请确认 vendor/xlsx.full.min.js 文件完整且未被删除。");
     $("readStatus").textContent = "正在读取…";
+    await loadCustomStickers();
     const snapshot = await readWorkbookSnapshot();
     selectedFileHandle = snapshot.handle;
     const file = snapshot.file;
@@ -366,6 +368,7 @@ async function loadSelectedWorkbook() {
     $("reloadButton").disabled = false;
     renderData(loadedWorkbookData);
     updateNextCount(workbook);
+    showModificationReminderIfNeeded();
     await renderRecordHistory(workbook);
     $("readStatus").textContent = `已连接`;
     $("saveStatus").textContent = "无未保存修改";
@@ -671,6 +674,39 @@ function makeEditMatcher(items, value, label, kind) {
   return {wrap, input};
 }
 
+function uniqueImageFiles(existingFiles, incomingFiles) {
+  const result = [...existingFiles];
+  for (const file of incomingFiles) {
+    if (!file || !String(file.type || "").startsWith("image/")) continue;
+    const duplicate = result.some(item => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified);
+    if (!duplicate) result.push(file);
+  }
+  return result;
+}
+
+function clipboardEventImageFiles(event) {
+  const items = Array.from(event.clipboardData?.items || []);
+  return items.filter(item => item.kind === "file" && item.type.startsWith("image/"))
+    .map((item, index) => {
+      const blob = item.getAsFile();
+      if (!blob) return null;
+      const extension = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg");
+      return new File([blob], `clipboard-image-${Date.now()}-${index + 1}.${extension}`, {type: blob.type, lastModified: Date.now()});
+    }).filter(Boolean);
+}
+
+function assignFilesToInput(input, files) {
+  const transfer = new DataTransfer();
+  for (const file of files) transfer.items.add(file);
+  input.files = transfer.files;
+}
+
+function appendEditorImageFiles(input, status, incomingFiles) {
+  const files = uniqueImageFiles(Array.from(input.files || []), incomingFiles);
+  assignFilesToInput(input, files);
+  status.textContent = files.length ? `已选择 ${files.length} 张图片` : "";
+}
+
 function makeRecordEditor(record) {
   const editor = document.createElement("div"); editor.className = "record-editor";
   const dateWrap = document.createElement("div"); dateWrap.className = "edit-date-row";
@@ -699,23 +735,34 @@ function makeRecordEditor(record) {
   dateWrap.append(date, dateButton, datePicker);
   const jobMatch = makeEditMatcher(loadedWorkbookData?.jobs || [], record.roleOnly ? record.role : record.job, "职业", "job");
   const dutyMatch = makeEditMatcher(loadedWorkbookData?.duties || [], record.duty, "副本", "duty");
-  const comment = document.createElement("textarea"); comment.className = "record-edit-control"; comment.placeholder = ""; comment.value = record.comment || ""; comment.rows = 3; comment.dataset.field = "comment";
+  const comment = document.createElement("div"); comment.className = "record-edit-control comment-editor edit-comment-editor"; comment.contentEditable = "true"; comment.setAttribute("role", "textbox"); comment.setAttribute("aria-multiline", "true"); comment.dataset.field = "comment"; setCommentContent(comment, record.comment || ""); bindStickerEditor(comment);
+  comment.addEventListener("paste", event => {
+    const files = clipboardEventImageFiles(event);
+    if (!files.length) return;
+    event.preventDefault();
+    appendEditorImageFiles(imageInput, imageStatus, files);
+  });
   const dateLabel = document.createElement("label"); dateLabel.textContent = "日期"; dateLabel.appendChild(dateWrap);
   const jobLabel = document.createElement("label"); jobLabel.textContent = "职业"; jobLabel.appendChild(jobMatch.wrap);
   const dutyLabel = document.createElement("label"); dutyLabel.textContent = "副本"; dutyLabel.appendChild(dutyMatch.wrap);
-  const commentLabel = document.createElement("label"); commentLabel.className = "edit-comment-label"; commentLabel.textContent = "感言"; commentLabel.appendChild(comment);
+  const commentLabel = document.createElement("div"); commentLabel.className = "edit-comment-label";
+  const commentTitle = document.createElement("span"); commentTitle.textContent = "感言"; commentLabel.append(commentTitle);
+  const commentWrap = document.createElement("div"); commentWrap.className = "comment-editor-wrap"; commentWrap.append(comment);
+  const stickerButton = document.createElement("button"); stickerButton.type = "button"; stickerButton.className = "sticker-trigger"; stickerButton.textContent = "☺"; stickerButton.title = "表情包"; stickerButton.setAttribute("aria-label", "插入表情包"); stickerButton.addEventListener("click", () => openStickerPicker(comment, stickerButton)); commentWrap.append(stickerButton); commentLabel.append(commentWrap);
 
+  const imageControls = document.createElement("div"); imageControls.className = "edit-image-controls";
   const imageLabel = document.createElement("label"); imageLabel.className = "edit-image-label"; imageLabel.textContent = "添加图片";
   const imageInput = document.createElement("input"); imageInput.type = "file"; imageInput.accept = "image/*"; imageInput.multiple = true; imageInput.className = "record-edit-control"; imageInput.dataset.field = "newImages";
   const imageStatus = document.createElement("span"); imageStatus.className = "edit-image-status"; imageStatus.textContent = "";
   imageInput.addEventListener("change", () => { imageStatus.textContent = imageInput.files.length ? `已选择 ${imageInput.files.length} 张图片` : ""; });
-  imageLabel.append(imageInput, imageStatus);
+  imageLabel.append(imageInput);
+  imageControls.append(imageLabel, imageStatus);
   const existingImageRow = document.createElement("div"); existingImageRow.className = "edit-existing-images";
   const existingImageText = document.createElement("span"); existingImageText.textContent = record.images.length ? `已有 ${record.images.length} 张图片` : "没有已上传图片";
   const clearImages = document.createElement("button"); clearImages.type = "button"; clearImages.className = "secondary-button edit-clear-images"; clearImages.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>'; clearImages.title = "清除已有图片"; clearImages.setAttribute("aria-label", "清除已有图片"); clearImages.dataset.field = "clearImages"; clearImages.dataset.clear = "false"; clearImages.disabled = !record.images.length;
   clearImages.addEventListener("click", () => { const clearing = clearImages.dataset.clear !== "true"; clearImages.dataset.clear = String(clearing); clearImages.innerHTML = clearing ? '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 7H4V2M4.5 7A8 8 0 1 1 4 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>'; clearImages.title = clearing ? "撤销清除" : "清除已有图片"; clearImages.setAttribute("aria-label", clearImages.title); clearImages.classList.toggle("pending-clear", clearing); });
   existingImageRow.append(existingImageText, clearImages);
-  editor.append(dateLabel, jobLabel, dutyLabel, commentLabel, imageLabel, existingImageRow);
+  editor.append(dateLabel, jobLabel, dutyLabel, commentLabel, imageControls, existingImageRow);
   const actions = document.createElement("div"); actions.className = "record-edit-actions";
   const save = document.createElement("button"); save.type = "button"; save.className = "edit-save-button"; save.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 3.8h13.2L20 6.6v13.6H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 4v6h9V4M7.5 20v-6h9v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'; save.title = "保存修改"; save.setAttribute("aria-label", "保存修改"); save.dataset.action = "save-edit"; save.addEventListener("click", () => saveRecordEdit(record, editor));
   const remove = document.createElement("button"); remove.type = "button"; remove.className = "delete-record-button"; remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>'; remove.title = "删除此条"; remove.setAttribute("aria-label", "删除此条"); remove.addEventListener("click", () => deleteRecord(record));
@@ -741,7 +788,7 @@ async function saveRecordEdit(record, editor) {
   if (saveButton?.disabled) return;
   if (saveButton) { saveButton.disabled = true; saveButton.title = "正在保存……"; }
   const controls = [...editor.querySelectorAll("[data-field]")];
-  const valueOf = field => editor.querySelector(`[data-field="${field}"]`)?.value.trim() || "";
+  const valueOf = field => { const control=editor.querySelector(`[data-field="${field}"]`); return field === "comment" ? commentPlainText(control) : (control?.value.trim() || ""); };
   const values = {date:valueOf("date"), job:valueOf("job"), duty:valueOf("duty"), comment:valueOf("comment")};
   let parsedDate = null;
   if (values.date) {
@@ -817,6 +864,7 @@ async function saveRecordEdit(record, editor) {
     const backupName = await writeBackup(backupDir, file, snapshot.bytes);
     const output = XLSX.write(workbook, {bookType:"xlsx", type:"array", cellDates:true});
     await writeWorkbookBytes(output, snapshot);
+    await recordTableModification();
     for (const path of removedImagePaths) { try { await removeProjectFile(path); } catch (cleanupError) { console.warn("图片文件清理失败：", cleanupError); } }
     editingRecordCount = null;
     await loadSelectedWorkbook();
@@ -905,6 +953,7 @@ async function deleteRecord(record) {
     await writeBackup(backupDir, file, snapshot.bytes);
     const output = XLSX.write(workbook, {bookType:"xlsx", type:"array", cellDates:true});
     await writeWorkbookBytes(output, snapshot);
+    await recordTableModification();
 
     for (const path of imagePathsToDelete) {
       try { await removeProjectFile(path); }
@@ -925,41 +974,6 @@ async function removeProjectFile(relativePath) {
   let dir = projectDirectoryHandle;
   for (const part of parts.slice(0,-1)) dir = await dir.getDirectoryHandle(part);
   await dir.removeEntry(parts[parts.length-1]);
-}
-
-async function addEmptyRecords() {
-  const quantity = Number.parseInt($("emptyRecordQuantity").value, 10);
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 500) { alert("请输入 1 到 500 之间的空记录数量。"); return; }
-  const button = $("addEmptyRecordsButton"); button.disabled = true; button.textContent = "正在添加……";
-  try {
-    const {backupDir} = await getProjectFolders();
-    const snapshot = await readWorkbookSnapshot();
-    selectedFileHandle = snapshot.handle;
-    const file = snapshot.file;
-    const workbook = XLSX.read(snapshot.bytes, {type:"array", cellDates:true});
-    const {sheet, rows, indexes} = getRecordSheet(workbook);
-    let nextCount = 1;
-    for (let i=1; i<rows.length; i++) {
-      const n = Number(rows[i][indexes["次数"]]);
-      if (Number.isFinite(n) && n >= nextCount) nextCount = n + 1;
-    }
-    const emptyRows = [];
-    for (let i=0; i<quantity; i++) {
-      const row = [];
-      row[indexes["次数"]] = nextCount + i;
-      for (const key of ["日期", "职业", "副本名", "感言"]) row[indexes[key]] = "";
-      emptyRows.push(row);
-    }
-    writeRowsAfterLastData(sheet, emptyRows, Object.values(indexes), 0);
-    const backupName = await writeBackup(backupDir, file, snapshot.bytes);
-    const output = XLSX.write(workbook, {bookType:"xlsx", type:"array", cellDates:true});
-    await writeWorkbookBytes(output, snapshot);
-    await loadSelectedWorkbook();
-    $("saveStatus").textContent = "已保存";
-    $("lastSaved").textContent = `上次保存：${new Date().toLocaleString()}`;
-    $("recordTotal").scrollIntoView({behavior:"smooth", block:"nearest"});
-  } catch (error) { alert(`添加空记录失败：${error.message || error}`); }
-  finally { button.textContent = "添加空记录"; button.disabled = !(selectedFileHandle && loadedWorkbookData); }
 }
 
 async function renderRecordHistory(workbook) {
@@ -1043,7 +1057,7 @@ async function renderRecordHistory(workbook) {
           const editorCell=document.createElement("td"); editorCell.colSpan=9; editorCell.appendChild(controls); tr.appendChild(editorCell);
         } else {
           const values=[String(record.count ?? ""),displayRecordDate(record.date),record.roleOnly ? "-" : (record.job || ""),record.role,record.type,record.duty || "",record.level === "" ? "" : `${record.level}级`,record.comment || ""];
-          values.forEach((value,index)=>{ const td=document.createElement("td"); td.textContent=value; if(index===0)td.className="count-cell"; if(index===1)td.className="date-cell"; if(index===2)td.className="job-cell"; if(index===4)td.className="type-cell"; if(index===5)td.className="duty-cell"; if(index===6)td.className="level-cell"; if(index===7)td.className="comment-cell"; tr.appendChild(td); });
+          values.forEach((value,index)=>{ const td=document.createElement("td"); if(index===7)renderCommentContent(td,value); else td.textContent=value; if(index===0)td.className="count-cell"; if(index===1)td.className="date-cell"; if(index===2)td.className="job-cell"; if(index===4)td.className="type-cell"; if(index===5)td.className="duty-cell"; if(index===6)td.className="level-cell"; if(index===7)td.className="comment-cell"; tr.appendChild(td); });
           const imageCell=document.createElement("td"); imageCell.className="image-cell";
           if(record.images.length){ const gallery=createRecordGallery(record); imageCell.appendChild(gallery); } else imageCell.textContent="—";
           tr.appendChild(imageCell);
@@ -1066,7 +1080,7 @@ async function renderRecordHistory(workbook) {
           const type=document.createElement("span"); type.className="duty-type"; type.textContent=(record.type || "").trim().slice(0,1);
           const name=document.createElement("strong"); name.className="duty-name"; name.textContent=record.duty || "—";
           const level=document.createElement("span"); level.className="duty-level"; level.textContent=record.level === "" ? "" : `${record.level}级`; duty.append(type,name,level); item.appendChild(duty);
-          if(record.comment){const comment=document.createElement("p"); comment.className="record-comment"; comment.textContent=record.comment; item.appendChild(comment);}
+          if(record.comment){const comment=document.createElement("p"); comment.className="record-comment"; renderCommentContent(comment,record.comment); item.appendChild(comment);}
           if(record.images.length){const gallery=createRecordGallery(record); item.appendChild(gallery);}
           const actions=document.createElement("div"); actions.className="card-record-actions"; makeRecordAction(record, actions); item.appendChild(actions);
         }
@@ -1219,16 +1233,21 @@ function renderAchievements(total) {
     card.append(icon,info,state,bar); host.appendChild(card);
   }
 }
+let topDutiesExpanded = false;
 function renderTopDuties(records,total) {
-  const host=$("topDutiesList"); host.replaceChildren();
+  const host=$("topDutiesList"); if(!host)return; host.replaceChildren();
   const mode=$("topDutiesMode")?.value || "all";
   const scoped = mode === "all" ? records : records.filter(r => r.type === mode);
   const denominator = scoped.length;
-  const ranked=countByValue(scoped,r=>r.duty).filter(item=>item.name!=="未填写").slice(0,10);
-  if (!ranked.length) { const p=document.createElement("p"); p.className="statistics-empty"; p.textContent="暂无副本记录"; host.appendChild(p); return; }
-  // 总 TOP 10：严格按出现次数从高到低。副本类型顺序只用于下拉选项，不参与排行。
-  // countByValue 已按数量降序排列，slice(0, 10) 后保持原顺序即可。
+  const ranked=countByValue(scoped,r=>r.duty).filter(item=>item.name!=="未填写");
+  const expandButton=$("topDutiesExpandButton");
+  if (!ranked.length) {
+    const p=document.createElement("p"); p.className="statistics-empty"; p.textContent="暂无副本记录"; host.appendChild(p);
+    if(expandButton)expandButton.hidden=true;
+    return;
+  }
   const max=Math.max(...ranked.map(item=>item.count));
+  const overflow=document.createElement("div"); overflow.id="topDutiesOverflow"; overflow.className="top-duties-overflow"; overflow.hidden=!topDutiesExpanded;
   ranked.forEach((item,index)=>{
     const row=document.createElement("div"); row.className="top-duty-row";
     const rank=document.createElement("span"); rank.className="top-duty-rank"; rank.textContent=String(index+1).padStart(2,"0");
@@ -1236,9 +1255,20 @@ function renderTopDuties(records,total) {
     const track=document.createElement("span"); track.className="top-duty-track";
     const fill=document.createElement("span"); fill.style.width=`${item.count/max*100}%`; track.appendChild(fill);
     const value=document.createElement("span"); value.className="top-duty-value"; value.textContent=`${item.count} 次 · ${statPercent(item.count,denominator)}`;
-    row.append(rank,name,track,value); host.appendChild(row);
+    row.append(rank,name,track,value);
+    if(index<10)host.appendChild(row); else overflow.appendChild(row);
   });
+  if(ranked.length>10){
+    host.appendChild(overflow);
+    if(expandButton){
+      expandButton.hidden=false;
+      expandButton.textContent=topDutiesExpanded?`收起其余 ${ranked.length-10} 个`:`展开其余 ${ranked.length-10} 个`;
+      expandButton.setAttribute("aria-expanded",String(topDutiesExpanded));
+      expandButton.setAttribute("aria-controls",overflow.id);
+    }
+  }else if(expandButton){expandButton.hidden=true;expandButton.setAttribute("aria-expanded","false");}
 }
+
 function renderRouletteRates(records,total,roleMode="all") {
   const host=$("rouletteRates"); host.replaceChildren();
   host.dataset.roleMode = roleMode;
@@ -1264,12 +1294,313 @@ function setRoleSwitch(hostId, mode) {
   const host=$(hostId); if(!host) return;
   host.querySelectorAll("button[data-role]").forEach(button=>button.classList.toggle("active",button.dataset.role===mode));
 }
+let dailyTrendMode = "line";
+let dailyDutyMode = "cards";
+let activityPeriod = "day";
+let activitySelectedDate = new Date();
+let activityAllBuckets = [];
+function localDay(date) { return new Date(date.getFullYear(), date.getMonth(), date.getDate()); }
+function getActivityDays(records, start, end, includeEmpty=true) {
+  const map = new Map();
+  if(includeEmpty) for(let cursor=new Date(start);cursor<=end;cursor.setDate(cursor.getDate()+1)){const day=new Date(cursor),iso=dateToISO(day);map.set(iso,{date:day,iso,total:0,坦克:0,治疗:0,DPS:0});}
+  records.forEach(record => {
+    const parsed = record.date ? parseDateInput(displayRecordDate(record.date)) : null;
+    if (!parsed) return;
+    const day = localDay(parsed), item = map.get(dateToISO(day));
+    if (!item) { if(!includeEmpty) map.set(dateToISO(day),{date:day,iso:dateToISO(day),total:0,坦克:0,治疗:0,DPS:0}); else return; }
+    const target=map.get(dateToISO(day));
+    target.total++;
+    if (Object.prototype.hasOwnProperty.call(target, record.role)) target[record.role]++;
+  });
+  return [...map.values()];
+}
+function activityRecordsForDate(records, date) {
+  const iso=dateToISO(date);
+  return records.filter(r=>{const d=r.date?parseDateInput(displayRecordDate(r.date)):null;return d&&dateToISO(d)===iso;});
+}
+function escapeActivityText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+}
+function renderActivityPie(records, date) {
+  const dayRecords = activityRecordsForDate(records, date).sort((a, b) => {
+    const rowA = Number(a.recordRow), rowB = Number(b.recordRow);
+    return Number.isFinite(rowA) && Number.isFinite(rowB) && rowA && rowB ? rowA - rowB : 0;
+  });
+  const counts = { 坦克: 0, 治疗: 0, DPS: 0 };
+  dayRecords.forEach(record => {
+    if (Object.prototype.hasOwnProperty.call(counts, record.role)) counts[record.role]++;
+  });
+  const total = dayRecords.length;
+  if (!total) return '<div class="activity-empty">暂无记录</div>';
+
+  const roles = [
+    { name: '坦克', key: 'tank', color: '#315f9c', value: counts.坦克 },
+    { name: '治疗', key: 'healer', color: '#39845a', value: counts.治疗 },
+    { name: 'DPS', key: 'dps', color: '#b94b4b', value: counts.DPS }
+  ].filter(role => role.value > 0);
+
+  // SVG 固定使用正方形 viewBox，几何尺寸与 CSS 展示尺寸完全解耦。
+  const cx = 60, cy = 60, radius = 54, innerRadius = 27;
+  let angle = -Math.PI / 2;
+  const slices = roles.map(role => {
+    const sweep = role.value / total * Math.PI * 2;
+    if (roles.length === 1) {
+      return `<circle class="activity-pie-slice" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" cx="${cx}" cy="${cy}" r="${(radius + innerRadius) / 2}" fill="none" stroke="${role.color}" stroke-width="${radius - innerRadius}"><title>${role.name} ${role.value} 次</title></circle>`;
+    }
+    const endAngle = angle + sweep;
+    const x1 = cx + radius * Math.cos(angle), y1 = cy + radius * Math.sin(angle);
+    const x2 = cx + radius * Math.cos(endAngle), y2 = cy + radius * Math.sin(endAngle);
+    const ix2 = cx + innerRadius * Math.cos(endAngle), iy2 = cy + innerRadius * Math.sin(endAngle);
+    const ix1 = cx + innerRadius * Math.cos(angle), iy1 = cy + innerRadius * Math.sin(angle);
+    const largeArc = sweep > Math.PI ? 1 : 0;
+    const path = `<path class="activity-pie-slice" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" d="M ${x1.toFixed(3)} ${y1.toFixed(3)} A ${radius} ${radius} 0 ${largeArc} 1 ${x2.toFixed(3)} ${y2.toFixed(3)} L ${ix2.toFixed(3)} ${iy2.toFixed(3)} A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${ix1.toFixed(3)} ${iy1.toFixed(3)} Z" fill="${role.color}"><title>${role.name} ${role.value} 次</title></path>`;
+    angle = endAngle;
+    return path;
+  }).join('');
+
+  const legend = roles.map(role =>
+    `<div class="activity-day-legend-item role-${role.key}"><span>${role.name}</span><b>${role.value}次</b></div>`
+  ).join('');
+
+  const dutyRecords = dayRecords.filter(record => String(record.duty || '').trim());
+  const roleClass = { 坦克: 'tank', 治疗: 'healer', DPS: 'dps', dps: 'dps', tank: 'tank', healer: 'healer' };
+  const dutyCards = dutyRecords.length
+    ? dutyRecords.map((record, index) => {
+        const roleValue = String(record.role || '').trim();
+        const role = roleClass[roleValue] || roleClass[roleValue.toLowerCase()] || 'unknown';
+        const name = escapeActivityText(record.duty);
+        return `<li><button type="button" class="activity-duty-card role-${role}" data-record-row="${Number(record.recordRow) || 0}" title="跳转到这条导随记录：${name}"><span class="activity-duty-index">${index + 1}.</span><span class="activity-duty-name">${name}</span></button></li>`;
+      }).join('')
+    : '<li class="activity-duty-empty">当天没有填写副本名称的记录</li>';
+  const dutyRankings = countByValue(dutyRecords, record => record.duty).filter(item => item.name !== '未填写');
+  const maxDutyCount = Math.max(1, ...dutyRankings.map(item => item.count));
+  const firstRecordByDuty = new Map();
+  dutyRecords.forEach(record => {
+    const name = String(record.duty || '').trim();
+    if (name && !firstRecordByDuty.has(name)) firstRecordByDuty.set(name, record);
+  });
+  const dutyBars = dutyRankings.length
+    ? dutyRankings.map((item, index) => {
+        const name = escapeActivityText(item.name);
+        const row = Number(firstRecordByDuty.get(item.name)?.recordRow) || 0;
+        return `<li><button type="button" class="top-duty-row activity-day-duty-rank-row" data-record-row="${row}" title="${name}：${item.count} 次，点击跳转到对应记录"><span class="top-duty-rank">${String(index + 1).padStart(2, '0')}</span><span class="top-duty-name">${name}</span><span class="top-duty-track"><span style="width:${item.count / maxDutyCount * 100}%"></span></span><span class="top-duty-value">${item.count} 次</span></button></li>`;
+      }).join('')
+    : '<li class="activity-duty-empty">当天没有填写副本名称的记录</li>';
+  const dutyList = dailyDutyMode === 'bars'
+    ? `<ol class="activity-day-duty-rankings">${dutyBars}</ol>`
+    : `<ol>${dutyCards}</ol>`;
+
+  return `<div class="activity-day-layout">
+    <section class="activity-day-summary" aria-label="当日职能统计">
+      <div class="activity-day-pie-wrap">
+        <svg viewBox="0 0 120 120" class="activity-pie" role="img" aria-label="${dateToISO(date)} 共${total}次">
+          ${slices}
+          <circle class="activity-pie-center" cx="60" cy="60" r="${innerRadius - 1}" />
+          <text x="60" y="57" text-anchor="middle" class="activity-pie-total">${total}</text>
+          <text x="60" y="70" text-anchor="middle" class="activity-pie-unit">次</text>
+        </svg>
+      </div>
+      <div class="activity-day-legend">${legend}</div>
+    </section>
+    <section class="activity-day-duties" aria-label="当日副本记录">
+      <div class="activity-day-duties-heading"><h4>当日副本 <span>${dutyRecords.length}</span></h4></div>
+      ${dutyList}
+    </section>
+  </div>`;
+}
+
+function renderActivityTrend(days, clickable=true) {
+  const host=$("dailyTrendChart"); if(!host)return;
+  if(!days.length){host.innerHTML='<div class="activity-empty">暂无记录</div>';return;}
+  const isAll=activityPeriod==="all", width=Math.max(560,days.length*74+72), height=190,left=50,right=22,top=18,bottom=52,plotW=width-left-right,plotH=height-top-bottom;
+  const svgWidth=width, svgViewBox=`0 0 ${width} ${height}`;
+  // 折线按每日总次数确定纵轴；并列柱状图按单根职能柱的最大次数确定纵轴，避免沿用总次数导致柱体过矮。
+  const max=dailyTrendMode==="line"
+    ? Math.max(1,...days.map(d=>d.total))
+    : Math.max(1,...days.flatMap(d=>[d.坦克||0,d.治疗||0,d.DPS||0]));
+  // 最高值不超过5时上限为5，超过5后按5的倍数向上取整。
+  const axisMax=max<=5?5:Math.ceil(max/5)*5;
+  const y=v=>top+plotH-v/axisMax*plotH;
+  // 数据区域左右留白，避免首尾数据、数据点和柱子贴住纵轴刻度区域或图表边缘。
+  const edgeInset=Math.min(30,plotW*0.12);
+  const dataLeft=left+edgeInset,dataRight=width-right-edgeInset,dataPlotW=dataRight-dataLeft;
+  const x=i=>dataLeft+(days.length===1?dataPlotW/2:i/(days.length-1)*dataPlotW);
+  const dataX=x, dataY=y;
+  let svg=`<svg class="daily-trend-svg ${isAll?'activity-wide-svg':''}" width="${svgWidth}" height="${height}" viewBox="${svgViewBox}" role="img" aria-label="导随次数统计">`;
+  for(let v=1;v<=axisMax;v++){const tickY=dataY(v),isMajor=v%5===0;svg+=`<line class="${isMajor?'trend-gridline':'trend-minor-gridline'}" x1="${left}" y1="${tickY}" x2="${width-right}" y2="${tickY}"/>`;if(isMajor)svg+=`<text class="trend-axis-label" x="${left-8}" y="${tickY+4}" text-anchor="end">${v}</text>`;}
+  if(dailyTrendMode==="line"){
+    svg+=`<polyline class="trend-line" points="${days.map((d,i)=>`${dataX(i)},${dataY(d.total)}`).join(" ")}"/>`;
+    days.forEach((d,i)=>{const label=d.label||`${String(d.date.getFullYear()).slice(-2)}/${String(d.date.getMonth()+1).padStart(2,'0')}/${String(d.date.getDate()).padStart(2,'0')}`;const yy=dataY(d.total);svg+=`<g class="activity-point" data-from="${d.from||d.iso}" data-to="${d.to||d.iso}"><circle class="trend-point" cx="${dataX(i)}" cy="${yy}" r="4"><title>${label}：${d.total}次</title></circle><text class="activity-value-label" x="${dataX(i)}" y="${Math.max(11,yy-8)}" text-anchor="middle">${d.total}</text><text class="trend-axis-label activity-date-label ${d.gap?'activity-gap-label':''}" x="${dataX(i)}" y="${height-12}" text-anchor="middle">${label}</text></g>`;});
+  }else{
+    // 所有统计周期统一使用坦克、治疗、DPS三根并列柱，不再堆叠。
+    const roles=[["坦克","var(--role-tank-chart,#315f9c)"],["治疗","var(--role-healer-chart,#39845a)"],["DPS","var(--role-dps-chart,#b94b4b)"]];
+    const daySpacing=days.length>1?dataPlotW/(days.length-1):dataPlotW;
+    const groupW=Math.min(40,daySpacing*.78),barGap=1.5,barW=(groupW-barGap*2)/3;
+    days.forEach((d,i)=>{
+      const groupX=dataX(i)-groupW/2,base=dataY(0);
+      roles.forEach(([role,color],ri)=>{
+        const v=d[role]||0;if(!v)return;
+        const x0=groupX+ri*(barW+barGap),x1=x0+barW,yy=dataY(v),hh=Math.max(1,base-yy),r=Math.min(2.5,barW/2,hh/2);
+        const shape=`<path class="activity-bar" d="M ${x0} ${base} L ${x0} ${yy+r} Q ${x0} ${yy} ${x0+r} ${yy} L ${x1-r} ${yy} Q ${x1} ${yy} ${x1} ${yy+r} L ${x1} ${base} Z" fill="${color}"><title>${d.label||d.iso} · ${role}：${v}次</title></path>`;
+        svg+=`<g class="activity-bar-group" data-from="${d.from||d.iso}" data-to="${d.to||d.iso}">${shape}<text class="activity-value-label activity-bar-value" x="${x0+barW/2}" y="${Math.min(base-2,yy+Math.min(hh/2+2,10))}" text-anchor="middle">${v}</text></g>`;
+      });
+      const label=d.label||`${String(d.date.getFullYear()).slice(-2)}/${String(d.date.getMonth()+1).padStart(2,'0')}/${String(d.date.getDate()).padStart(2,'0')}`;
+      svg+=`<text class="trend-axis-label activity-date-label ${d.gap?'activity-gap-label':''}" data-from="${d.from||d.iso}" data-to="${d.to||d.iso}" x="${dataX(i)}" y="${height-12}" text-anchor="middle">${label}</text>`;
+    });
+  }
+  svg+='</svg>';host.innerHTML=svg;
+}
+function compressActivityGaps(days) {
+  const result=[];
+  for(let i=0;i<days.length;){
+    if(days[i].total!==0){result.push(days[i]);i++;continue;}
+    let j=i;while(j<days.length&&days[j].total===0)j++;
+    if(j-i>7){const first=days[i],last=days[j-1],fmt=d=>`${String(d.date.getFullYear()).slice(-2)}/${String(d.date.getMonth()+1).padStart(2,'0')}/${String(d.date.getDate()).padStart(2,'0')}`;result.push({date:first.date,lastDate:last.date,from:first.iso,to:last.iso,iso:first.iso,label:`${fmt(first)}-${fmt(last)}`,total:0,坦克:0,治疗:0,DPS:0,gap:true});}
+    else result.push(...days.slice(i,j));
+    i=j;
+  }
+  return result;
+}
+
+let activityPieResizeObserver = null;
+function updateActivityPieSize() {
+  const host = $("dailyTrendChart");
+  const wrap = host?.querySelector(".activity-day-pie-wrap");
+  if (!host || !wrap) return;
+  const availableWidth = host.getBoundingClientRect().width || host.clientWidth;
+  if (!availableWidth) return;
+  // Use the chart's real rendered width, not a percentage of a grid track or its height.
+  // This keeps the SVG square while scaling it down continuously on narrow layouts.
+  const size = Math.round(Math.max(76, Math.min(176, availableWidth * 0.19)));
+  wrap.style.width = `${size}px`;
+  wrap.style.height = `${size}px`;
+}
+function observeActivityPieSize() {
+  const host = $("dailyTrendChart");
+  if (!host || !window.ResizeObserver || activityPieResizeObserver) return;
+  activityPieResizeObserver = new ResizeObserver(() => updateActivityPieSize());
+  activityPieResizeObserver.observe(host);
+  updateActivityPieSize();
+}
+observeActivityPieSize();
+window.addEventListener("resize", updateActivityPieSize, { passive: true });
+
+function renderDailyTrend(records) {
+  const today=localDay(new Date()), preset=$("activityDayPreset"), custom=$("activityCustomDate");
+  if(activityPeriod==="day"){
+    const value=preset?.value||"today";
+    if(value==="yesterday"){activitySelectedDate=new Date(today);activitySelectedDate.setDate(today.getDate()-1);}
+    else if(value==="custom"&&custom?.value){activitySelectedDate=parseDateInput(custom.value.replaceAll("-","/"))||today;}
+    else activitySelectedDate=today;
+    const data=activityRecordsForDate(records,activitySelectedDate);$("activityCount").textContent=data.length.toLocaleString("zh-CN");$("activityPeriodLabel").textContent=`${activitySelectedDate.getFullYear()}/${String(activitySelectedDate.getMonth()+1).padStart(2,'0')}/${String(activitySelectedDate.getDate()).padStart(2,'0')}`;
+    const chartToolbar=$("activityChartToolbar");
+    if(chartToolbar){
+      chartToolbar.hidden=Boolean($("activityCollapsibleContent")?.hidden);
+      chartToolbar.innerHTML=`<div class="daily-trend-switch" role="group" aria-label="当日副本显示方式"><button type="button" data-duty-view="cards" class="${dailyDutyMode === 'cards' ? 'active' : ''}" aria-label="卡片显示" title="卡片显示" aria-pressed="${dailyDutyMode === 'cards'}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg></button><button type="button" data-duty-view="bars" class="${dailyDutyMode === 'bars' ? 'active' : ''}" aria-label="条形排行" title="条形排行" aria-pressed="${dailyDutyMode === 'bars'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><path d="M3 6h11M3 12h7M3 18h15" stroke-width="2.6"/></svg></button></div>`;
+    }
+    $("dailyTrendChart").innerHTML=renderActivityPie(records,activitySelectedDate);
+    updateActivityPieSize();
+    return;
+  }
+  const chartToolbar=$("activityChartToolbar");if(chartToolbar){chartToolbar.hidden=Boolean($("activityCollapsibleContent")?.hidden);chartToolbar.innerHTML=`<div class="daily-trend-switch" role="group" aria-label="图表样式"><button type="button" data-chart="line" class="${dailyTrendMode === 'line' ? 'active' : ''}" aria-label="折线样式" title="折线" aria-pressed="${dailyTrendMode === 'line'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 9 11l4 3 8-9"/><path d="M16 5h5v5"/></svg></button><button type="button" data-chart="bar" class="${dailyTrendMode === 'bar' ? 'active' : ''}" aria-label="柱形样式" title="柱形" aria-pressed="${dailyTrendMode === 'bar'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11h4v9M10 20V5h4v15M16 20v-7h4v7M2 20h20"/></svg></button></div>`;}
+  let start,end;
+  if(activityPeriod==="week"){end=today;start=new Date(today);start.setDate(today.getDate()-6);}
+  else if(activityPeriod==="month"){end=today;start=new Date(today.getFullYear(),today.getMonth(),1);}
+  else {const dated=records.map(r=>r.date?parseDateInput(displayRecordDate(r.date)):null).filter(Boolean).map(localDay).sort((a,b)=>a-b);start=dated[0]||today;end=today;}
+  let days=getActivityDays(records,start,end,true);
+  if(activityPeriod==="all"||activityPeriod==="month")days=compressActivityGaps(days);
+  days=days.map(d=>({...d,from:d.from||d.iso,to:d.to||d.iso,label:d.label||`${String(d.date.getFullYear()).slice(-2)}/${String(d.date.getMonth()+1).padStart(2,'0')}/${String(d.date.getDate()).padStart(2,'0')}`}));
+  $("activityCount").textContent=(activityPeriod==="all"?records.length:days.reduce((sum,d)=>sum+d.total,0)).toLocaleString("zh-CN");$("activityPeriodLabel").textContent=activityPeriod==="week"?"最近7天":activityPeriod==="month"?"本月":"总次数";
+  renderActivityTrend(days);
+  if(activityPeriod==="all"){const chart=$("dailyTrendChart");requestAnimationFrame(()=>{chart.scrollLeft=Math.max(0,chart.scrollWidth-chart.clientWidth);});}
+}
+async function jumpToActivityRecord(recordRow) {
+  const rowNumber = Number(recordRow);
+  if (!currentWorkbook || !Number.isInteger(rowNumber) || rowNumber < 1) return;
+
+  // 先切回记录页，再清除所有可能遮挡目标记录的筛选条件。
+  setContentTab("records");
+  ["filterRole", "filterJob", "filterDutyType", "filterImagePresence", "filterKeyword", "filterDateFrom", "filterDateTo"].forEach(id => {
+    const field = $(id);
+    if (field) field.value = "";
+  });
+
+  await renderRecordHistory(currentWorkbook);
+  // 等待记录列表完成 DOM 替换和布局后再定位，避免异步渲染时查询到旧节点。
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  const host = $("recordHistory");
+  const selector = historyViewMode === "card"
+    ? `.record-item[data-record-row="${rowNumber}"]`
+    : `tbody tr[data-record-row="${rowNumber}"]`;
+  let target = host.querySelector(selector);
+
+  // 兜底：如果当前视图刚好处于切换/重绘过程中，再按工作表行号查找一次。
+  if (!target) {
+    await renderRecordHistory(currentWorkbook);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    target = host.querySelector(selector);
+  }
+  if (!target) return;
+
+  target.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+  target.classList.remove("record-jump-highlight");
+  void target.offsetWidth;
+  target.classList.add("record-jump-highlight");
+  window.setTimeout(() => target.classList.remove("record-jump-highlight"), 1500);
+}
+
+async function jumpToActivityRange(from,to){
+  const a=parseDateInput(from.replaceAll('-','/')),b=parseDateInput(to.replaceAll('-','/'));if(!a||!b)return;
+  ["filterRole","filterJob","filterDutyType","filterImagePresence","filterKeyword"].forEach(id=>{const field=$(id);if(field)field.value="";});
+  $("filterDateFrom").value=formatDateText(a);$("filterDateTo").value=formatDateText(b);setContentTab("records");
+  if(!currentWorkbook)return;
+  await renderRecordHistory(currentWorkbook);
+  const match=historyRecords.find(record=>{const d=record.date?parseDateInput(displayRecordDate(record.date)):null;return d&&localDay(d)>=localDay(a)&&localDay(d)<=localDay(b);});
+  if(!match)return;
+  const host=$("recordHistory"),selector=historyViewMode==="card"?`.record-item[data-record-row="${match.recordRow}"]`:`tbody tr[data-record-row="${match.recordRow}"]`,target=host.querySelector(selector);
+  if(target){target.scrollIntoView({behavior:"smooth",block:"center"});target.classList.add("record-jump-highlight");setTimeout(()=>target.classList.remove("record-jump-highlight"),1300);}
+}
+// 当日副本卡片单独在统计图容器上使用捕获阶段监听，避免被内部图表/控件事件处理影响。
+$("dailyTrendChart")?.addEventListener("click", event => {
+  const dutyEntry = event.target instanceof Element ? event.target.closest(".activity-duty-card[data-record-row], .activity-day-duty-rank-row[data-record-row]") : null;
+  if (!dutyEntry) return;
+  event.preventDefault();
+  event.stopPropagation();
+  jumpToActivityRecord(dutyEntry.dataset.recordRow);
+}, true);
+
+$("historySection")?.addEventListener("click",event=>{
+  const dutyViewButton=event.target.closest("#activityChartToolbar button[data-duty-view]");if(dutyViewButton){dailyDutyMode=dutyViewButton.dataset.dutyView;renderDailyTrend(historyRecords);return;}
+  const chartButton=event.target.closest(".daily-trend-switch button[data-chart]");if(chartButton){dailyTrendMode=chartButton.dataset.chart;document.querySelectorAll(".daily-trend-switch button[data-chart]").forEach(b=>{const active=b===chartButton;b.classList.toggle("active",active);b.setAttribute("aria-pressed",String(active));});renderDailyTrend(historyRecords);return;}
+  const periodButton=event.target.closest(".activity-period-switch button[data-period]");if(periodButton){activityPeriod=periodButton.dataset.period;document.querySelectorAll(".activity-period-switch button").forEach(b=>b.classList.toggle("active",b===periodButton));$("activityDayPreset").hidden=activityPeriod!=="day";$("activityCustomDate").hidden=activityPeriod!=="day"||$("activityDayPreset").value!=="custom";renderDailyTrend(historyRecords);return;}
+  const point=event.target.closest("[data-from][data-to]");if(point)jumpToActivityRange(point.dataset.from,point.dataset.to);
+});
+$("activityCollapseButton")?.addEventListener("click",()=>{
+  const button=$("activityCollapseButton"),content=$("activityCollapsibleContent");
+  if(!button||!content)return;
+  const expanded=button.getAttribute("aria-expanded")==="true";
+  button.setAttribute("aria-expanded",String(!expanded));
+  button.setAttribute("aria-label",expanded?"展开统计内容":"收起统计内容");
+  button.title=expanded?"展开统计内容":"收起统计内容";
+  content.hidden=expanded;
+  const chartToolbar=$("activityChartToolbar");
+  if(chartToolbar) chartToolbar.hidden=expanded;
+});
+$("topDutiesExpandButton")?.addEventListener("click",()=>{
+  topDutiesExpanded=!topDutiesExpanded;
+  renderTopDuties(historyRecords,historyRecords.length);
+});
+$("activityDayPreset")?.addEventListener("change",()=>{$("activityCustomDate").hidden=$("activityDayPreset").value!=="custom";if($("activityDayPreset").value!=="custom")renderDailyTrend(historyRecords);});
+$("activityCustomDate")?.addEventListener("change",()=>renderDailyTrend(historyRecords));
+
 function renderStatistics() {
   if (!$("achievementGrid")) return;
   // Records 中每一条有次数的记录都代表一次完成的随机任务；空记录也计入成就和总次数。
   const records=historyRecords;
   const total=records.length;
   $("statisticsSummary").textContent=`累计 ${total.toLocaleString("zh-CN")} 次`;
+  renderDailyTrend(records);
   renderAchievements(total);
   renderPieChart("roleChart",countByValue(records,r=>r.role),total,"role",records);
   renderPieChart("jobChart",countByValue(records,r=>r.job || (r.roleOnly?`${r.role}（职能记录）`:"未填写")),total,"job",records);
@@ -1285,14 +1616,14 @@ function renderStatistics() {
     // 这里只控制下拉栏选项顺序，不参与、更不改变副本排行的排序逻辑。
     const types=[...new Set((loadedWorkbookData?.duties || []).map(duty=>String(duty.type||"").trim()).filter(Boolean))];
     mode.replaceChildren();
-    const all=document.createElement("option"); all.value="all"; all.textContent="总 TOP 10"; mode.appendChild(all);
-    types.forEach(type=>{const option=document.createElement("option");option.value=type;option.textContent=`${type} TOP 10`;mode.appendChild(option);});
+    const all=document.createElement("option"); all.value="all"; all.textContent="全部副本"; mode.appendChild(all);
+    types.forEach(type=>{const option=document.createElement("option");option.value=type;option.textContent=type;mode.appendChild(option);});
     mode.value=types.includes(current)?current:"all";
   }
   renderTopDuties(records,total);
   renderRouletteRates(rouletteRoleMode==="all"?records:records.filter(r=>r.role===rouletteRoleMode),rouletteRoleMode==="all"?total:records.filter(r=>r.role===rouletteRoleMode).length,rouletteRoleMode);
 }
-$("topDutiesMode")?.addEventListener("change",()=>renderTopDuties(historyRecords,historyRecords.length));
+$("topDutiesMode")?.addEventListener("change",()=>{topDutiesExpanded=false;renderTopDuties(historyRecords,historyRecords.length);});
 $("dutyTypeRoleSwitch")?.addEventListener("click",event=>{const button=event.target.closest("button[data-role]");if(!button)return;dutyTypeRoleMode=button.dataset.role;renderStatistics();});
 $("rouletteRoleSwitch")?.addEventListener("click",event=>{const button=event.target.closest("button[data-role]");if(!button)return;rouletteRoleMode=button.dataset.role;renderStatistics();});
 $("recordRoleColorButton")?.addEventListener("click",()=>{recordRoleColorEnabled=!recordRoleColorEnabled;const button=$("recordRoleColorButton");button.setAttribute("aria-pressed",String(recordRoleColorEnabled));const host=$("recordHistory");host.classList.toggle("role-color-enabled",recordRoleColorEnabled);if(host.classList.contains("card-view")){updateCardMasonry();}});
@@ -1313,7 +1644,6 @@ $("clearFiltersButton").addEventListener("click", () => {
   $("hideEmptyRecords").checked = true;
   if (currentWorkbook) renderRecordHistory(currentWorkbook);
 });
-$("addEmptyRecordsButton").addEventListener("click", addEmptyRecords);
 
 function renderData(data) {
   renderJobs(data.jobs); renderDuties(data.duties);
@@ -1458,6 +1788,22 @@ document.addEventListener("pointerdown", event => {
 function chooseJob(job){selectedJob=job;$("jobInput").value=job.name;$("jobCandidates").replaceChildren();$("jobCandidates").hidden=true;markChanged();}
 function chooseDuty(duty){selectedDuty=duty;$("dutyInput").value=duty.name;$("dutyCandidates").replaceChildren();$("dutyCandidates").hidden=true;markChanged();}
 
+// 一键填入常用副本：优先关联工作簿中的正式副本条目。
+$("dutyWaveButton").addEventListener("click", () => {
+  const targetName = "讨伐彷徨死灵";
+  const targetKey = normalizeName(targetName);
+  const matchedDuty = (loadedWorkbookData?.duties || []).find(duty => normalizeName(duty.name) === targetKey || (duty.aliases || []).some(alias => normalizeName(alias) === targetKey));
+  if (matchedDuty) {
+    chooseDuty(matchedDuty);
+  } else {
+    selectedDuty = { name: targetName };
+    $("dutyInput").value = targetName;
+    $("dutyCandidates").replaceChildren();
+    $("dutyCandidates").hidden = true;
+    markChanged();
+  }
+});
+
 // 日期输入支持 261225、26.12.25、26/12/25、2026-12-25 等格式。
 function parseDateInput(value) {
   const s = String(value || "").trim(); if (!s) return null;
@@ -1527,13 +1873,354 @@ function bindFilterDate(inputId, buttonId, pickerId) {
 }
 bindFilterDate("filterDateFrom", "filterDateFromButton", "filterDateFromPicker");
 bindFilterDate("filterDateTo", "filterDateToButton", "filterDateToPicker");
-$("commentInput").addEventListener("input", markChanged);
+let basicStickerCategories = [];
+let customStickers = [];
+let stickerTarget = null;
+let activeStickerCategory = "";
+let activeStickerTab = "category";
+const stickerPicker = $("stickerPicker");
+const stickerImagePattern = /\.(png|jpe?g|gif|webp|avif)$/i;
+const stickerCodePattern = /^[a-zA-Z0-9_\-\u4e00-\u9fff]{1,40}$/;
+const stickerRepositoryApi = "https://api.github.com/repos/zyzl32823-hub/ffxivmentor/contents/stickers/basic";
+function allBasicStickers() { return basicStickerCategories.flatMap(category => category.stickers); }
+function allAvailableStickers() { return [...allBasicStickers(), ...customStickers]; }
+function commentPlainText(editor) {
+  if (!editor) return "";
+  let output = "";
+  const walk = node => {
+    if (node.nodeType === Node.TEXT_NODE) { output += node.nodeValue || ""; return; }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    if (node.matches("img.inline-sticker")) { output += `{${node.dataset.stickerCode || "sticker"}}`; return; }
+    if (node.tagName === "BR") { output += "\n"; return; }
+    for (const child of node.childNodes) walk(child);
+    if (["DIV","P"].includes(node.tagName) && node.nextSibling) output += "\n";
+  };
+  for (const child of editor.childNodes) walk(child);
+  return output.replace(/\u00a0/g, " ").replace(/\u200B/g, "").trim();
+}
+function appendCommentText(editor, value) {
+  const parts = String(value || "").split("\n");
+  parts.forEach((part, index) => {
+    if (part) editor.append(document.createTextNode(part));
+    if (index < parts.length - 1) editor.append(document.createElement("br"));
+  });
+}
+function setCommentContent(editor, value) {
+  if (!editor) return;
+  editor.replaceChildren();
+  const text = String(value || "").replace(/\r\n?/g, "\n");
+  const pattern = /\{([a-zA-Z0-9_\-\u4e00-\u9fff]{1,40})\}/g;
+  let last = 0, match;
+  while ((match = pattern.exec(text))) {
+    appendCommentText(editor, text.slice(last, match.index));
+    const sticker = allAvailableStickers().find(item => item.code === match[1]);
+    if (sticker) editor.append(createInlineSticker(sticker));
+    else appendCommentText(editor, match[0]);
+    last = pattern.lastIndex;
+  }
+  appendCommentText(editor, text.slice(last));
+}
+function createInlineSticker(sticker) {
+  const img = document.createElement("img");
+  img.className = "inline-sticker"; img.alt = `{${sticker.code}}`; img.title = `{${sticker.code}}`;
+  img.dataset.stickerCode = sticker.code; img.src = sticker.url; img.draggable = false;
+  return img;
+}
+function renderCommentContent(container, value) {
+  container.replaceChildren();
+  const text = String(value || "");
+  const pattern = /\{([a-zA-Z0-9_\-\u4e00-\u9fff]{1,40})\}/g;
+  let last = 0, match;
+  while ((match = pattern.exec(text))) {
+    container.append(document.createTextNode(text.slice(last, match.index)));
+    const sticker = allAvailableStickers().find(item => item.code === match[1]);
+    if (sticker) container.append(createInlineSticker(sticker));
+    else container.append(document.createTextNode(match[0]));
+    last = pattern.lastIndex;
+  }
+  container.append(document.createTextNode(text.slice(last)));
+}
+function stickerCategoryInfo(folderName) {
+  const match = String(folderName).match(/^(\d+)\s+(.+)$/u);
+  return {
+    name: folderName,
+    displayName: match ? match[2].trim() : folderName,
+    orderNumber: match ? Number(match[1]) : null
+  };
+}
+function sortStickerCategories(categories) {
+  return categories.sort((a, b) => {
+    const aNumbered = Number.isFinite(a.orderNumber);
+    const bNumbered = Number.isFinite(b.orderNumber);
+    if (aNumbered && bNumbered) return a.orderNumber - b.orderNumber || a.name.localeCompare(b.name, "zh-CN", {numeric:true});
+    if (aNumbered !== bNumbered) return aNumbered ? -1 : 1;
+    return a.displayName.localeCompare(b.displayName, "zh-CN", {numeric:true});
+  });
+}
+async function readStickerCategoryFolder(folderHandle, categoryName) {
+  const stickers = [];
+  let iconUrl = "";
+  for await (const [name, handle] of folderHandle.entries()) {
+    if (handle.kind !== "file") continue;
+    if (/\.ico$/i.test(name)) {
+      const iconFile = await handle.getFile();
+      iconUrl = URL.createObjectURL(iconFile);
+      continue;
+    }
+    if (!stickerImagePattern.test(name)) continue;
+    const code = name.replace(/\.[^.]+$/, "");
+    if (!stickerCodePattern.test(code)) continue;
+    const file = await handle.getFile();
+    stickers.push({code, url:URL.createObjectURL(file), fileName:name, localObjectUrl:true, category:categoryName});
+  }
+  stickers.sort((a,b) => a.fileName.localeCompare(b.fileName, "zh-CN", {numeric:true}));
+  return {...stickerCategoryInfo(categoryName), iconUrl, stickers};
+}
+async function readLocalBasicCategories() {
+  const categories = [];
+  if (!projectDirectoryHandle) return categories;
+  try {
+    const stickersDir = await projectDirectoryHandle.getDirectoryHandle("stickers");
+    const basicDir = await stickersDir.getDirectoryHandle("basic");
+    for await (const [name, handle] of basicDir.entries()) {
+      if (handle.kind !== "directory") continue;
+      categories.push(await readStickerCategoryFolder(handle, name));
+    }
+  } catch (_) {}
+  return sortStickerCategories(categories);
+}
+async function readLocalCustomStickers() {
+  const found = [];
+  if (!projectDirectoryHandle) return found;
+  try {
+    const stickersDir = await projectDirectoryHandle.getDirectoryHandle("stickers");
+    const dir = await stickersDir.getDirectoryHandle("custom");
+    for await (const [name, handle] of dir.entries()) {
+      if (handle.kind !== "file" || !stickerImagePattern.test(name)) continue;
+      const code = name.replace(/\.[^.]+$/, "");
+      if (!stickerCodePattern.test(code)) continue;
+      const file = await handle.getFile();
+      found.push({code, url:URL.createObjectURL(file), fileName:name, localObjectUrl:true});
+    }
+  } catch (_) {}
+  return found.sort((a,b) => a.fileName.localeCompare(b.fileName, "zh-CN", {numeric:true}));
+}
+async function readDeployedBasicCategories() {
+  try {
+    const response = await fetch(stickerRepositoryApi, {headers:{Accept:"application/vnd.github+json"}, cache:"no-store"});
+    if (!response.ok) return [];
+    const entries = await response.json();
+    const folders = entries.filter(entry => entry && entry.type === "dir");
+    const categories = await Promise.all(folders.map(async folder => {
+      const path = folder.path.split("/").map(encodeURIComponent).join("/");
+      const categoryResponse = await fetch(`https://api.github.com/repos/zyzl32823-hub/ffxivmentor/contents/${path}`, {headers:{Accept:"application/vnd.github+json"}, cache:"no-store"});
+      if (!categoryResponse.ok) return null;
+      const files = await categoryResponse.json();
+      let iconUrl = "";
+      const stickers = files.filter(file => file && file.type === "file").flatMap(file => {
+        if (/\.ico$/i.test(file.name || "")) { iconUrl = file.download_url || ""; return []; }
+        if (!stickerImagePattern.test(file.name || "")) return [];
+        const code = file.name.replace(/\.[^.]+$/, "");
+        return stickerCodePattern.test(code) && file.download_url ? [{code, url:file.download_url, fileName:file.name, category:folder.name}] : [];
+      }).sort((a,b) => a.fileName.localeCompare(b.fileName, "zh-CN", {numeric:true}));
+      return {...stickerCategoryInfo(folder.name), iconUrl, stickers};
+    }));
+    return sortStickerCategories(categories.filter(Boolean));
+  } catch (_) { return []; }
+}
+async function loadCustomStickers() {
+  if (projectDirectoryHandle) {
+    const [categories, customFound] = await Promise.all([readLocalBasicCategories(), readLocalCustomStickers()]);
+    basicStickerCategories = categories;
+    customStickers = customFound;
+  } else {
+    basicStickerCategories = await readDeployedBasicCategories();
+    customStickers = [];
+  }
+  if (!basicStickerCategories.some(category => category.name === activeStickerCategory)) {
+    activeStickerCategory = basicStickerCategories[0]?.name || "";
+  }
+}
+function activeCommentEditor() { return stickerTarget && stickerTarget.isConnected ? stickerTarget : $("commentInput"); }
+function insertNodeAtCursor(editor, node) {
+  editor.focus();
+  const selection = window.getSelection();
+  if (!selection || !selection.rangeCount || !editor.contains(selection.anchorNode)) {
+    editor.append(node); return;
+  }
+  const range = selection.getRangeAt(0); range.deleteContents(); range.insertNode(node);
+  range.setStartAfter(node); range.collapse(true); selection.removeAllRanges(); selection.addRange(range);
+}
+function insertSticker(sticker) {
+  const editor = activeCommentEditor(); if (!editor) return;
+  insertNodeAtCursor(editor, createInlineSticker(sticker));
+  editor.dispatchEvent(new Event("input", {bubbles:true}));
+  closeStickerPicker();
+}
+function renderStickerPicker() {
+  const tabs = $("stickerPickerTabs");
+  const grid = $("stickerPickerGrid");
+  tabs.replaceChildren();
+  grid.replaceChildren();
+  const setActiveTab = (type, categoryName = "") => {
+    activeStickerTab = type;
+    if (type === "category") activeStickerCategory = categoryName;
+    renderStickerPicker();
+  };
+  const customTab = document.createElement("button");
+  customTab.type = "button";
+  customTab.className = "sticker-custom-tab";
+  customTab.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.8 8.7c0 5.1-8.8 11-8.8 11s-8.8-5.9-8.8-11A4.7 4.7 0 0 1 12 6.1a4.7 4.7 0 0 1 8.8 2.6Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  customTab.title = "个人表情";
+  customTab.setAttribute("aria-label", "个人表情");
+  customTab.setAttribute("role", "tab");
+  const customActive = activeStickerTab === "custom";
+  customTab.classList.toggle("active", customActive);
+  customTab.setAttribute("aria-selected", String(customActive));
+  customTab.addEventListener("click", () => setActiveTab("custom"));
+  tabs.append(customTab);
 
-$("imageInput").addEventListener("change", () => {
-  const incoming = Array.from($("imageInput").files || []);
-  for (const file of incoming) if (!selectedImages.some(x => x.name===file.name && x.size===file.size && x.lastModified===file.lastModified)) selectedImages.push(file);
-  renderImageList(); markChanged();
+  basicStickerCategories.forEach(category => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "sticker-category-tab";
+    button.setAttribute("role", "tab");
+    const active = activeStickerTab === "category" && activeStickerCategory === category.name;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+    button.title = category.displayName;
+    button.setAttribute("aria-label", category.displayName);
+    if (category.iconUrl) {
+      const icon = document.createElement("img");
+      icon.src = category.iconUrl;
+      icon.alt = "";
+      button.append(icon);
+    } else {
+      const label = document.createElement("span");
+      label.className = "sticker-category-fallback";
+      label.textContent = category.displayName;
+      button.append(label);
+    }
+    button.addEventListener("click", () => setActiveTab("category", category.name));
+    tabs.append(button);
+  });
+  const category = basicStickerCategories.find(item => item.name === activeStickerCategory);
+  const list = activeStickerTab === "custom" ? customStickers : (category?.stickers || []);
+  if (list.length) {
+    list.forEach(sticker => {
+      const button=document.createElement("button"); button.type="button"; button.className="custom-sticker-option"; button.title=`{${sticker.code}}`;
+      const img=document.createElement("img"); img.src=sticker.url; img.alt=sticker.code; button.append(img);
+      button.addEventListener("click", () => insertSticker(sticker)); grid.append(button);
+    });
+  } else {
+    const empty=document.createElement("p"); empty.className="sticker-empty";
+    empty.textContent = activeStickerTab === "custom" ? "暂无个人表情。" : (basicStickerCategories.length ? "这个分类里还没有表情。" : "请在 basic 文件夹中创建分类文件夹。 ");
+    grid.append(empty);
+  }
+}
+async function openStickerPicker(editor, trigger) {
+  stickerTarget = editor;
+  const ownerCard = trigger.closest(".record-item");
+  document.querySelectorAll(".record-item.sticker-picker-open").forEach(item => item.classList.remove("sticker-picker-open"));
+  ownerCard?.classList.add("sticker-picker-open");
+  await loadCustomStickers();
+  renderStickerPicker();
+  const wrap = trigger.closest(".comment-editor-wrap");
+  if (wrap && stickerPicker.parentElement !== wrap) wrap.append(stickerPicker);
+  stickerPicker.hidden = false;
+  const triggerRect = trigger.getBoundingClientRect();
+  const wrapRect = (wrap || trigger.parentElement).getBoundingClientRect();
+  const panel = stickerPicker.querySelector(".sticker-picker-panel");
+  const width = Math.min(360, window.innerWidth - 20, Math.max(240, wrapRect.width));
+  panel.style.width = `${width}px`;
+  const panelHeight = Math.min(panel.getBoundingClientRect().height, window.innerHeight - 20);
+  let left = triggerRect.left - wrapRect.left;
+  left = Math.max(0, Math.min(left, wrapRect.width - width));
+  let top = triggerRect.top - wrapRect.top - panelHeight - 8;
+  if (top < 0) top = triggerRect.bottom - wrapRect.top + 8;
+  stickerPicker.style.left = `${left}px`;
+  stickerPicker.style.top = `${top}px`;
+}
+function bindStickerEditor(editor) {
+  editor.addEventListener("keydown", event => {
+    if (event.isComposing || (event.key !== " " && event.key !== "Enter")) return;
+    const selection = window.getSelection();
+    if (!selection || !selection.rangeCount || !selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    const node = range.startContainer;
+    if (node.nodeType === Node.TEXT_NODE && editor.contains(node)) {
+      const before = node.nodeValue.slice(0, range.startOffset);
+      const match = before.match(/\{([a-zA-Z0-9_\-\u4e00-\u9fff]{1,40})\}$/);
+      if (match) {
+        const sticker = allAvailableStickers().find(item => item.code === match[1]);
+        if (sticker) {
+          event.preventDefault();
+          const start = range.startOffset - match[0].length;
+          node.deleteData(start, match[0].length);
+          const insertRange = document.createRange();
+          insertRange.setStart(node, start);
+          insertRange.collapse(true);
+          const img = createInlineSticker(sticker);
+          insertRange.insertNode(img);
+          const trailingSpace = document.createTextNode(" ");
+          img.after(trailingSpace);
+          insertRange.setStartAfter(trailingSpace);
+          insertRange.collapse(true);
+          selection.removeAllRanges();
+          selection.addRange(insertRange);
+          editor.dispatchEvent(new Event("input", {bubbles:true}));
+          return;
+        }
+      }
+    }
+    if (event.key === "Enter") {
+      const currentRange = selection.getRangeAt(0);
+      if (!editor.contains(currentRange.startContainer) && currentRange.startContainer !== editor) return;
+      event.preventDefault();
+      const lineBreak = document.createElement("br");
+      currentRange.deleteContents();
+      currentRange.insertNode(lineBreak);
+      const caretSpacer = document.createTextNode("\u200B");
+      lineBreak.after(caretSpacer);
+      const caret = document.createRange();
+      caret.setStart(caretSpacer, caretSpacer.length);
+      caret.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(caret);
+      editor.dispatchEvent(new Event("input", {bubbles:true}));
+    }
+  });
+}
+function closeStickerPicker() {
+  stickerPicker.hidden = true;
+  document.querySelectorAll(".record-item.sticker-picker-open").forEach(item => item.classList.remove("sticker-picker-open"));
+}
+$("closeStickerPicker").addEventListener("click", closeStickerPicker);
+document.addEventListener("pointerdown", event => {
+  if (stickerPicker.hidden) return;
+  if (stickerPicker.contains(event.target) || event.target.closest?.(".sticker-trigger")) return;
+  closeStickerPicker();
 });
+document.addEventListener("keydown", event => { if (event.key === "Escape" && !stickerPicker.hidden) closeStickerPicker(); });
+document.querySelectorAll("[data-sticker-trigger]").forEach(button => button.addEventListener("click", () => {
+  const editor=$(button.dataset.stickerTrigger); openStickerPicker(editor, button);
+}));
+bindStickerEditor($("commentInput"));
+
+$("commentInput").addEventListener("input", markChanged);
+$("commentInput").addEventListener("paste", event => {
+  const files = clipboardEventImageFiles(event);
+  if (!files.length) return;
+  event.preventDefault();
+  addNewRecordImages(files);
+});
+
+function addNewRecordImages(incomingFiles) {
+  selectedImages = uniqueImageFiles(selectedImages, incomingFiles);
+  renderImageList(); markChanged();
+}
+
+$("imageInput").addEventListener("change", () => addNewRecordImages(Array.from($("imageInput").files || [])));
 function renderImageList() {
   const box = $("imageList"); box.replaceChildren();
   if (!selectedImages.length) { box.textContent = "尚未添加图片"; return; }
@@ -1546,13 +2233,13 @@ function renderImageList() {
 }
 
 document.querySelector(".entry-panel").addEventListener("input", event => {
-  if (event.target.matches("input, textarea, select") && !["emptyRecordQuantity"].includes(event.target.id)) markChanged();
+  if (event.target.matches("input, textarea, select") && !["batchSaveQuantity"].includes(event.target.id)) markChanged();
 });
 document.querySelector(".entry-panel").addEventListener("change", event => {
-  if (event.target.matches('input[type="file"], input, textarea, select') && !["emptyRecordQuantity"].includes(event.target.id)) markChanged();
+  if (event.target.matches('input[type="file"], input, textarea, select') && !["batchSaveQuantity"].includes(event.target.id)) markChanged();
 });
 function markChanged() { hasUnsavedChanges = true; $("saveStatus").textContent = "有未保存修改"; updateSaveAvailability(); }
-function updateSaveAvailability() { const ready = Boolean(selectedFileHandle && loadedWorkbookData); $("saveRecordButton").disabled = !ready; if ($("addEmptyRecordsButton")) $("addEmptyRecordsButton").disabled = !ready; }
+function updateSaveAvailability() { const ready = Boolean(selectedFileHandle && loadedWorkbookData); $("saveRecordButton").disabled = !ready; $("batchSaveButton").disabled = !ready; }
 function setFormMessage(message, isError=false) { $("formMessage").textContent = message; $("formMessage").className = isError ? "warning" : "hint"; }
 window.addEventListener("beforeunload", event => { if (hasUnsavedChanges) { event.preventDefault(); event.returnValue = ""; } });
 
@@ -1645,7 +2332,113 @@ function getNextRecordCount(workbook) {
   for (let i=1;i<rows.length;i++) { const n = Number(rows[i][indexes["次数"]]); if (Number.isFinite(n) && n>max) max=n; }
   return max+1;
 }
-function updateNextCount(workbook) { $("nextCount").textContent = String(getNextRecordCount(workbook)); }
+function updateNextCount(workbook) {
+  const next = getNextRecordCount(workbook);
+  if (insertAtCount !== null && insertAtCount > next) insertAtCount = null;
+  const display = $("nextCount");
+  display.textContent = String(insertAtCount ?? next);
+  display.classList.toggle("insert-mode", insertAtCount !== null);
+  $("entryTitle").textContent = insertAtCount === null ? "新增导随记录" : "插入导随记录";
+}
+
+function attachNumberStepper(input, wrapperClass = "") {
+  const wrapper = document.createElement("span");
+  wrapper.className = `number-stepper ${wrapperClass}`.trim();
+  const controls = document.createElement("span");
+  controls.className = "number-stepper-controls";
+  const makeButton = (label, delta, ariaLabel) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.setAttribute("aria-label", ariaLabel);
+    button.tabIndex = -1;
+    // 阻止指针按下时输入框失焦；点击步进符号只修改数值，不结束编辑。
+    button.addEventListener("pointerdown", event => event.preventDefault());
+    button.addEventListener("mousedown", event => event.preventDefault());
+    button.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const min = input.min === "" ? -Infinity : Number(input.min);
+      const max = input.max === "" ? Infinity : Number(input.max);
+      const step = Number(input.step) > 0 ? Number(input.step) : 1;
+      const current = input.value.trim() === "" ? (delta > 0 ? (Number.isFinite(min) ? min : 0) : (Number.isFinite(max) ? max : 0)) : Number(input.value);
+      const next = Math.min(max, Math.max(min, current + delta * step));
+      input.value = String(next);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    return button;
+  };
+  controls.append(makeButton("▴", 1, "增加数值"), makeButton("▾", -1, "减少数值"));
+  input.replaceWith(wrapper);
+  wrapper.append(input, controls);
+  return wrapper;
+}
+
+// 批量数量框也使用同一套无底色符号步进器。
+const batchQuantityInput = $("batchSaveQuantity");
+if (batchQuantityInput && !batchQuantityInput.closest(".number-stepper")) {
+  attachNumberStepper(batchQuantityInput, "batch-quantity-stepper");
+}
+
+function editNextCount() {
+  if (!loadedWorkbookData || !selectedFileHandle) return;
+  const current = insertAtCount ?? getNextRecordCount(currentWorkbook);
+  const originalValue = String(current);
+  const previousInsertAtCount = insertAtCount;
+  const input = document.createElement("input");
+  input.type = "number"; input.min = "1"; input.max = String(getNextRecordCount(currentWorkbook));
+  input.step = "1"; input.value = originalValue; input.className = "count-edit-input";
+  const display = $("nextCount");
+  const stepper = attachNumberStepper(input, "count-edit-stepper");
+  display.replaceWith(stepper);
+  input.focus(); input.select();
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    const rawValue = input.value.trim();
+    const value = Number(rawValue);
+    const changed = rawValue !== originalValue;
+
+    // 清空后离开：取消指定插入，恢复最新编号和新增模式。
+    if (!rawValue) {
+      insertAtCount = null;
+    } else if (!changed) {
+      // 仅打开/查看编号但没有修改，不得意外切换到插入模式。
+      insertAtCount = previousInsertAtCount;
+    } else if (Number.isInteger(value) && value >= 1 && value <= getNextRecordCount(currentWorkbook)) {
+      // 最新编号代表“新增”而不是“插入”；无论此前是否处于插入模式，
+      // 选择回最新编号都应清除插入状态。
+      const latestCount = getNextRecordCount(currentWorkbook);
+      insertAtCount = value === latestCount ? null : value;
+    } else {
+      insertAtCount = previousInsertAtCount;
+      alert(`请输入 1 到 ${getNextRecordCount(currentWorkbook)} 之间的记录编号。`);
+    }
+
+    const button = document.createElement("button");
+    button.id = "nextCount"; button.type = "button"; button.className = "count-display";
+    button.title = "点击指定插入编号";
+    button.textContent = String(insertAtCount ?? getNextRecordCount(currentWorkbook));
+    button.classList.toggle("insert-mode", insertAtCount !== null);
+    button.addEventListener("click", editNextCount);
+    // 替换整个步进器容器，避免残留箭头或重复嵌套。
+    stepper.replaceWith(button);
+    $("entryTitle").textContent = insertAtCount === null ? "新增导随记录" : "插入导随记录";
+  };
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); finish(); }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      input.value = originalValue;
+      finish();
+    }
+  });
+  input.addEventListener("blur", finish, { once: true });
+}
+$("nextCount").addEventListener("click", editNextCount);
+
 function getImagesSheet(workbook) {
   let sheet = workbook.Sheets["Images"];
   if (!sheet) { sheet = XLSX.utils.aoa_to_sheet([["记录编号","图片路径","排序"]]); workbook.Sheets["Images"] = sheet; workbook.SheetNames.push("Images"); }
@@ -1730,107 +2523,240 @@ async function writeBackup(backupDir, file, sourceBytes = null) {
   finally { backupTasks.delete(baseName); }
 }
 
-$("saveRecordButton").addEventListener("click", () => saveRecord({force:true}));
+$("saveRecordButton").addEventListener("click", () => saveRecord({force:true, quantity:1}));
+$("batchSaveButton").addEventListener("click", () => {
+  const quantity = Number.parseInt($("batchSaveQuantity").value, 10);
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 500) { alert("请输入 1 到 500 之间的批量保存数量。"); return; }
+  saveRecord({force:true, quantity, batch:true});
+});
+
 async function saveRecord(options = {}) {
-  // 保存按钮允许手动输入名称；匹配不到候选时保留原文本写入。
   const force = options.force !== false;
-  const button = $("saveRecordButton");
+  const quantity = Number.isInteger(options.quantity) ? options.quantity : 1;
+  const button = options.batch ? $("batchSaveButton") : $("saveRecordButton");
+  const originalText = button.textContent;
+  $("saveRecordButton").disabled = true;
+  $("batchSaveButton").disabled = true;
   button.disabled = true; button.textContent = "正在保存……";
   const createdImageNames = [];
   let writeCompleted = false;
   try {
     if (!selectedFileHandle || !loadedWorkbookData) throw new Error("请先选择项目文件夹，并确认 data 目录中有 Excel 工作簿。");
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 500) throw new Error("保存数量必须为 1 到 500。");
     const dateText = $("recordDate").value.trim();
     const date = dateText ? parseDateInput(dateText) : null;
     if (dateText && !date) throw new Error("日期格式无法识别或日期不存在，请检查日期后重试");
     if (date) { $("recordDate").value = formatDateText(date); recordDatePicker.value = dateToISO(date); }
     if (!force && $("jobInput").value.trim() && !selectedJob) throw new Error("职业已填写但尚未从候选结果中选择正式名称；也可以留空。");
     if (!force && $("dutyInput").value.trim() && !selectedDuty) throw new Error("副本已填写但尚未从候选结果中选择正式名称；也可以留空。");
-    const comment = $("commentInput").value.trim();
+    const comment = commentPlainText($("commentInput"));
     const {imagesDir,backupDir} = await getProjectFolders();
     const snapshot = await readWorkbookSnapshot();
     selectedFileHandle = snapshot.handle;
     const currentFile = snapshot.file;
     const workbook = XLSX.read(snapshot.bytes,{type:"array",cellDates:true});
     const {sheet:recordsSheet,indexes} = getRecordSheet(workbook);
-    const recordCount = getNextRecordCount(workbook);
-    const backupName = await writeBackup(backupDir,currentFile,snapshot.bytes);
+    const nextCount = getNextRecordCount(workbook);
+    const startCount = insertAtCount ?? nextCount;
+    if (startCount < 1 || startCount > nextCount) throw new Error(`插入编号必须在 1 到 ${nextCount} 之间。`);
+    await writeBackup(backupDir,currentFile,snapshot.bytes);
 
-    const imageRows = [];
-    for (let i=0;i<selectedImages.length;i++) {
-      const file = selectedImages[i];
-      const extension = (file.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
-      const storedName = `${recordCount}_${Date.now()}_${i+1}_${safeFileName(file.name.replace(/\.[^.]+$/,""))}${extension}`;
-      const imageHandle = await imagesDir.getFileHandle(storedName,{create:true});
-      const writable = await imageHandle.createWritable(); await writable.write(file); await writable.close();
-      createdImageNames.push(storedName);
-      imageRows.push([recordCount,`assets/images/${storedName}`,i+1]);
-    }
-
-    const newRow = [];
-    newRow[indexes["日期"]] = date ? formatDateText(date) : "";
-    newRow[indexes["次数"]] = recordCount;
     const typedJob = $("jobInput").value.trim();
     const typedDuty = $("dutyInput").value.trim();
     const forcedJob = force && typedJob ? (matchName(typedJob, [...(loadedWorkbookData?.jobs || []), ...ROLE_ONLY_OPTIONS.map(name => ({name}))]).matches[0]?.item.name || typedJob) : "";
     const forcedDuty = force && typedDuty ? (matchName(typedDuty, loadedWorkbookData?.duties || []).matches[0]?.item.name || typedDuty) : "";
-    newRow[indexes["职业"]] = selectedJob?.name || forcedJob;
-    newRow[indexes["副本名"]] = selectedDuty?.name || forcedDuty;
-    newRow[indexes["感言"]] = comment;
-    const [appendedRowIndex] = writeRowsAfterLastData(recordsSheet, [newRow], Object.values(indexes), 0);
-    if (date) {
-      const dateCellAddress = XLSX.utils.encode_cell({r: appendedRowIndex, c: indexes["日期"]});
-      // 日期以标准文本写入工作簿，避免 Excel 因列宽或日期序列格式显示为 ####；网页仍统一格式化显示。
-      recordsSheet[dateCellAddress] = {t:"s", v:formatDateText(date)};
+    const jobValue = selectedJob?.name || forcedJob;
+    const dutyValue = selectedDuty?.name || forcedDuty;
+    const newRows = [];
+    for (let i=0; i<quantity; i++) {
+      const row = [];
+      row[indexes["日期"]] = date ? formatDateText(date) : "";
+      row[indexes["次数"]] = startCount + i;
+      row[indexes["职业"]] = jobValue;
+      row[indexes["副本名"]] = dutyValue;
+      row[indexes["感言"]] = comment;
+      newRows.push(row);
     }
-    if (imageRows.length) {
+
+    let shiftedImagePathsToDelete = [];
+    if (insertAtCount !== null) {
+      insertRecordRows(recordsSheet, indexes, startCount, newRows);
+      shiftedImagePathsToDelete = await shiftImageRecordIds(workbook, startCount, quantity, createdImageNames);
+    } else {
+      writeRowsAfterLastData(recordsSheet, newRows, Object.values(indexes), 0);
+    }
+    if (date) {
+      const {rows} = getRecordSheet(workbook);
+      for (let i=1; i<rows.length; i++) {
+        const count = Number(rows[i][indexes["次数"]]);
+        if (count >= startCount && count < startCount + quantity) {
+          const address = XLSX.utils.encode_cell({r:i,c:indexes["日期"]});
+          recordsSheet[address] = {t:"s",v:formatDateText(date)};
+        }
+      }
+    }
+
+    if (selectedImages.length) {
       const imagesSheet = getImagesSheet(workbook);
-      const imageRowsRaw = XLSX.utils.sheet_to_json(imagesSheet, { header: 1, defval: "", raw: true });
+      const imageRows = [];
+      for (let recordOffset=0; recordOffset<quantity; recordOffset++) {
+        const recordNo = startCount + recordOffset;
+        for (let i=0; i<selectedImages.length; i++) {
+          const file = selectedImages[i];
+          const extension = (file.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+          const storedName = `${recordNo}_${Date.now()}_${recordOffset+1}_${i+1}_${safeFileName(file.name.replace(/\.[^.]+$/, ""))}${extension}`;
+          const imageHandle = await imagesDir.getFileHandle(storedName,{create:true});
+          const writable = await imageHandle.createWritable(); await writable.write(file); await writable.close();
+          createdImageNames.push(storedName);
+          imageRows.push([recordNo,`assets/images/${storedName}`,i+1]);
+        }
+      }
+      const imageRowsRaw = XLSX.utils.sheet_to_json(imagesSheet, {header:1,defval:"",raw:true});
       const imageHeaders = imageRowsRaw[0] || [];
-      const imageColumns = ["记录编号", "图片路径", "排序"].map(name => imageHeaders.indexOf(name));
+      const imageColumns = ["记录编号","图片路径","排序"].map(name => imageHeaders.indexOf(name));
       if (imageColumns.some(index => index < 0)) throw new Error("Images 工作表表头不完整，无法保存图片关联。");
-      writeRowsAfterLastData(imagesSheet, imageRows, imageColumns, 0);
+      writeRowsAfterLastData(imagesSheet,imageRows,imageColumns,0);
     }
 
     const output = XLSX.write(workbook,{bookType:"xlsx",type:"array",cellDates:true});
-    await writeWorkbookBytes(output, snapshot);
+    await writeWorkbookBytes(output,snapshot);
     writeCompleted = true;
-
+    for (const path of shiftedImagePathsToDelete) { try { await removeProjectFile(path); } catch (cleanupError) { console.warn("顺延图片旧文件清理失败：", path, cleanupError); } }
     hasUnsavedChanges = false;
-    $("saveStatus").textContent = "已保存";
-    $("lastSaved").textContent = `上次保存：${new Date().toLocaleString()}`;
-    setFormMessage(`第${recordCount}次导随记录已写入「${selectedFileHandle.name}」，并已从磁盘重新读取核验。`);
+    setFormMessage(`${insertAtCount !== null ? `从第${startCount}次开始插入` : `从第${startCount}次开始保存`} ${quantity} 条导随记录。`);
+    await recordTableModification(quantity);
     clearForm(false);
+    insertAtCount = null;
     await loadSelectedWorkbook();
     $("saveStatus").textContent = "已保存";
     $("lastSaved").textContent = `上次保存：${new Date().toLocaleString()}`;
     return true;
   } catch (error) {
     if (writeCompleted) {
-      // Excel 已经成功写入；后续界面刷新即使出错，也不能删除图片或谎报保存失败。
       hasUnsavedChanges = false;
       $("saveStatus").textContent = "已保存 · 刷新异常";
       setFormMessage(`记录已经写入 Excel。后续操作提示：${error.message || error}`,true);
       return true;
-    } else {
-      // Excel 写入失败时，尽量删除本次已复制但未能建立关联的图片文件。
-      if (createdImageNames.length && projectDirectoryHandle) {
-        try { const a=await projectDirectoryHandle.getDirectoryHandle("assets"); const d=await a.getDirectoryHandle("images"); for (const name of createdImageNames) await d.removeEntry(name); } catch (_) {}
-      }
-      hasUnsavedChanges = true;
-      $("saveStatus").textContent = `保存失败：${error.message || error}`;
-      setFormMessage(`保存失败：${error.message || error}`,true);
     }
+    if (createdImageNames.length && projectDirectoryHandle) {
+      try { const a=await projectDirectoryHandle.getDirectoryHandle("assets"); const d=await a.getDirectoryHandle("images"); for (const name of createdImageNames) await d.removeEntry(name); } catch (_) {}
+    }
+    hasUnsavedChanges = true;
+    $("saveStatus").textContent = `保存失败：${error.message || error}`;
+    setFormMessage(`保存失败：${error.message || error}`,true);
     return false;
   } finally {
-    button.textContent = "保存记录";
+    button.textContent = originalText;
     updateSaveAvailability();
+  }
+}
+
+function insertRecordRows(sheet, indexes, startCount, rowsToInsert) {
+  const columns = Object.values(indexes);
+  compactDataRows(sheet, columns, 0);
+  const range = XLSX.utils.decode_range(sheet["!ref"] || "A1:A1");
+  const countCol = indexes["次数"];
+  let insertRow = range.e.r + 1;
+  for (let r=1; r<=range.e.r; r++) {
+    const n = Number(sheet[XLSX.utils.encode_cell({r,c:countCol})]?.v);
+    if (Number.isFinite(n) && n >= startCount) { insertRow = r; break; }
+  }
+  const endRow = range.e.r;
+  for (let r=endRow; r>=insertRow; r--) {
+    for (let c=range.s.c; c<=range.e.c; c++) {
+      const from = XLSX.utils.encode_cell({r,c});
+      const to = XLSX.utils.encode_cell({r:r+rowsToInsert.length,c});
+      if (sheet[from]) sheet[to] = {...sheet[from]}; else delete sheet[to];
+    }
+  }
+  for (let r=insertRow+rowsToInsert.length; r<=endRow+rowsToInsert.length; r++) {
+    const cell = sheet[XLSX.utils.encode_cell({r,c:countCol})];
+    const n = Number(cell?.v);
+    if (cell && Number.isFinite(n) && n >= startCount) sheet[XLSX.utils.encode_cell({r,c:countCol})] = {...cell,t:"n",v:n+rowsToInsert.length};
+  }
+  rowsToInsert.forEach((row,offset) => {
+    const r = insertRow + offset;
+    row.forEach((value,c) => { if (value !== undefined) sheet[XLSX.utils.encode_cell({r,c})] = typeof value === "number" ? {t:"n",v:value} : {t:"s",v:String(value)}; });
+  });
+  range.e.r = endRow + rowsToInsert.length;
+  sheet["!ref"] = XLSX.utils.encode_range(range);
+}
+
+async function shiftImageRecordIds(workbook, startCount, amount, createdImageNames) {
+  const sheet = workbook.Sheets["Images"];
+  if (!sheet) return [];
+  const rows = XLSX.utils.sheet_to_json(sheet,{header:1,defval:"",raw:true});
+  const header = rows[0] || [];
+  const idCol = header.indexOf("记录编号"), pathCol = header.indexOf("图片路径");
+  if (idCol < 0 || pathCol < 0) throw new Error("Images 工作表缺少「记录编号」或「图片路径」列。");
+  const oldPaths = [];
+  for (let r=1; r<rows.length; r++) {
+    const id = Number(rows[r][idCol]);
+    if (!Number.isFinite(id) || id < startCount) continue;
+    const idAddress = XLSX.utils.encode_cell({r,c:idCol});
+    sheet[idAddress] = {t:"n",v:id+amount};
+    const oldPath = String(rows[r][pathCol] || "").trim();
+    if (!oldPath) continue;
+    const parts = oldPath.replace(/\\/g,"/").split("/").filter(Boolean);
+    let dir = projectDirectoryHandle;
+    for (const part of parts.slice(0,-1)) dir = await dir.getDirectoryHandle(part);
+    const oldHandle = await dir.getFileHandle(parts[parts.length-1]);
+    const oldFile = await oldHandle.getFile();
+    const newName = `${id+amount}_${Date.now()}_shift_${parts[parts.length-1].replace(/^\d+_/,"")}`;
+    const newHandle = await dir.getFileHandle(newName,{create:true});
+    const writable = await newHandle.createWritable();
+    await writable.write(oldFile);
+    await writable.close();
+    createdImageNames.push(newName);
+    const newPath = [...parts.slice(0,-1),newName].join("/");
+    sheet[XLSX.utils.encode_cell({r,c:pathCol})] = {t:"s",v:newPath};
+    oldPaths.push(oldPath);
+  }
+  return oldPaths;
+}
+
+function getModificationCounterKey() {
+  return `ff14-duty-table-modifications:${projectDirectoryHandle?.name || "project"}:${selectedFileHandle?.name || "workbook"}`;
+}
+const modificationReminderText = "亲爱的战斗指导者，您已经修改了20次导随记录，请注意备份和删除data文件夹里backups文件夹内的备份表格。内存王者可以无视此条提醒。";
+function clearModificationReminder() {
+  if ($("formMessage").textContent === modificationReminderText) setFormMessage("");
+}
+function showModificationReminderIfNeeded() {
+  let count = 0, reminded = 0;
+  try {
+    count = Number.parseInt(localStorage.getItem(getModificationCounterKey()) || "0",10) || 0;
+    reminded = Number.parseInt(localStorage.getItem(`${getModificationCounterKey()}:reminded`) || "0",10) || 0;
+  } catch (_) {}
+  // 只在刚好达到提醒节点时恢复提示；第21次及之后不再让上一轮提示常驻。
+  if (reminded > 0 && count === reminded && count % 20 === 0) {
+    setFormMessage(modificationReminderText);
+  } else {
+    clearModificationReminder();
+  }
+}
+async function recordTableModification(amount = 1) {
+  const key = getModificationCounterKey();
+  let count = 0, reminded = 0;
+  try {
+    count = Number.parseInt(localStorage.getItem(key) || "0",10) || 0;
+    reminded = Number.parseInt(localStorage.getItem(`${key}:reminded`) || "0",10) || 0;
+  } catch (_) {}
+  count += Math.max(1, Number(amount) || 1);
+  try { localStorage.setItem(key,String(count)); } catch (_) {}
+  const threshold = Math.floor(count / 20) * 20;
+  if (threshold > reminded) {
+    try { localStorage.setItem(`${key}:reminded`,String(threshold)); } catch (_) {}
+    setFormMessage(modificationReminderText);
+  } else if (count > reminded) {
+    // 离开20次提醒节点（例如第21次修改）后，清除上一轮提醒。
+    clearModificationReminder();
   }
 }
 
 $("clearFormButton").addEventListener("click", () => { if (hasUnsavedChanges && !confirm("当前表单有未保存内容，确定清空吗？")) return; clearForm(true); });
 function clearForm(markClean=true) {
-  $("recordDate").value=""; $("recordDatePicker").value=""; $("jobInput").value=""; $("dutyInput").value=""; $("commentInput").value=""; $("imageInput").value="";
+  $("recordDate").value=""; $("recordDatePicker").value=""; $("jobInput").value=""; $("dutyInput").value=""; $("commentInput").replaceChildren(); $("imageInput").value="";
   selectedJob=null; selectedDuty=null; selectedImages=[];
   $("jobCandidates").replaceChildren(); $("dutyCandidates").replaceChildren(); $("jobCandidates").hidden=true; $("dutyCandidates").hidden=true; renderImageList();
   if (markClean) { hasUnsavedChanges=false; $("saveStatus").textContent="无未保存修改"; }
