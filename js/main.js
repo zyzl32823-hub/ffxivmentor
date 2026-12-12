@@ -2007,15 +2007,31 @@ async function readLocalCustomStickers() {
 }
 async function readDeployedBasicCategories() {
   try {
-    const response = await fetch(stickerRepositoryApi, {headers:{Accept:"application/vnd.github+json"}, cache:"no-store"});
-    if (!response.ok) return [];
+    // basic 是开发者维护并托管在 GitHub 上的预设表情包；不依赖用户是否连接本地项目文件夹。
+    const response = await fetch(stickerRepositoryApi, {
+      headers: {Accept: "application/vnd.github+json"},
+      cache: "no-store"
+    });
+    if (!response.ok) {
+      console.warn("读取 GitHub 预设表情包目录失败：", response.status, response.statusText);
+      return null;
+    }
     const entries = await response.json();
+    if (!Array.isArray(entries)) return null;
     const folders = entries.filter(entry => entry && entry.type === "dir");
     const categories = await Promise.all(folders.map(async folder => {
-      const path = folder.path.split("/").map(encodeURIComponent).join("/");
-      const categoryResponse = await fetch(`https://api.github.com/repos/zyzl32823-hub/ffxivmentor/contents/${path}`, {headers:{Accept:"application/vnd.github+json"}, cache:"no-store"});
-      if (!categoryResponse.ok) return null;
+      const path = String(folder.path || "").split("/").map(encodeURIComponent).join("/");
+      if (!path) return null;
+      const categoryResponse = await fetch(`https://api.github.com/repos/zyzl32823-hub/ffxivmentor/contents/${path}`, {
+        headers: {Accept: "application/vnd.github+json"},
+        cache: "no-store"
+      });
+      if (!categoryResponse.ok) {
+        console.warn("读取 GitHub 预设表情分类失败：", path, categoryResponse.status);
+        return null;
+      }
       const files = await categoryResponse.json();
+      if (!Array.isArray(files)) return null;
       let iconUrl = "";
       const stickers = files.filter(file => file && file.type === "file").flatMap(file => {
         if (/\.ico$/i.test(file.name || "")) { iconUrl = file.download_url || ""; return []; }
@@ -2026,17 +2042,43 @@ async function readDeployedBasicCategories() {
       return {...stickerCategoryInfo(folder.name), iconUrl, stickers};
     }));
     return sortStickerCategories(categories.filter(Boolean));
-  } catch (_) { return []; }
+  } catch (error) {
+    console.warn("读取 GitHub 预设表情包时发生错误：", error);
+    return null;
+  }
 }
 async function loadCustomStickers() {
-  if (projectDirectoryHandle) {
-    const [categories, customFound] = await Promise.all([readLocalBasicCategories(), readLocalCustomStickers()]);
-    basicStickerCategories = categories;
-    customStickers = customFound;
-  } else {
-    basicStickerCategories = await readDeployedBasicCategories();
-    customStickers = [];
+  // basic 是同一个逻辑目录：GitHub 仓库中的内容与用户已连接项目目录中的 stickers/basic 内容合并显示。
+  // 两边同名分类合并；同一分类中若表情 code 重复，以本地文件为准，便于用户覆盖或补充预设表情。
+  const [deployedCategories, localBasicCategories, customFound] = await Promise.all([
+    readDeployedBasicCategories(),
+    readLocalBasicCategories(),
+    readLocalCustomStickers()
+  ]);
+  const merged = new Map();
+  for (const category of [...(deployedCategories || []), ...localBasicCategories]) {
+    let target = merged.get(category.name);
+    if (!target) {
+      target = {
+        ...category,
+        stickers: [],
+        _stickerByCode: new Map()
+      };
+      merged.set(category.name, target);
+    }
+    if (category.iconUrl) target.iconUrl = category.iconUrl;
+    for (const sticker of category.stickers || []) {
+      target._stickerByCode.set(sticker.code, sticker);
+    }
   }
+  basicStickerCategories = sortStickerCategories([...merged.values()].map(category => {
+    const stickers = [...category._stickerByCode.values()].sort((a, b) =>
+      a.fileName.localeCompare(b.fileName, "zh-CN", {numeric:true})
+    );
+    delete category._stickerByCode;
+    return {...category, stickers};
+  }));
+  customStickers = customFound;
   if (!basicStickerCategories.some(category => category.name === activeStickerCategory)) {
     activeStickerCategory = basicStickerCategories[0]?.name || "";
   }
@@ -2114,7 +2156,9 @@ function renderStickerPicker() {
     });
   } else {
     const empty=document.createElement("p"); empty.className="sticker-empty";
-    empty.textContent = activeStickerTab === "custom" ? "暂无个人表情。" : (basicStickerCategories.length ? "这个分类里还没有表情。" : "请在 basic 文件夹中创建分类文件夹。 ");
+    empty.textContent = activeStickerTab === "custom"
+      ? "暂无个人表情，请将个人表情图片放入项目文件夹的 stickers/custom 目录。"
+      : (basicStickerCategories.length ? "这个分类里还没有表情。" : "预设表情暂时无法加载，请检查网络连接后重新打开表情包面板。");
     grid.append(empty);
   }
 }
