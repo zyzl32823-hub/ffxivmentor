@@ -2154,11 +2154,9 @@ function renderStickerPicker() {
       const img=document.createElement("img"); img.src=sticker.url; img.alt=sticker.code; button.append(img);
       button.addEventListener("click", () => insertSticker(sticker)); grid.append(button);
     });
-  } else {
+  } else if (activeStickerTab === "custom") {
     const empty=document.createElement("p"); empty.className="sticker-empty";
-    empty.textContent = activeStickerTab === "custom"
-      ? "暂无个人表情，请将个人表情图片放入项目文件夹的 stickers/custom 目录。"
-      : (basicStickerCategories.length ? "这个分类里还没有表情。" : "预设表情暂时无法加载，请检查网络连接后重新打开表情包面板。");
+    empty.textContent = "暂无个人表情，请将个人表情图片放入项目文件夹的 stickers/custom 目录。";
     grid.append(empty);
   }
 }
