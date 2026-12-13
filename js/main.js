@@ -1882,7 +1882,7 @@ const stickerPicker = $("stickerPicker");
 const stickerImagePattern = /\.(png|jpe?g|gif|webp|avif)$/i;
 const stickerCodePattern = /^[a-zA-Z0-9_\-\u4e00-\u9fff]{1,40}$/;
 const stickerRepositoryTreeApi = "https://api.github.com/repos/zyzl32823-hub/ffxivmentor/git/trees/main?recursive=1";
-const deployedStickerCacheKey = "ffxivmentor-deployed-basic-stickers-v1";
+const deployedStickerCacheKey = "ffxivmentor-deployed-basic-stickers-v2";
 const deployedStickerCacheMaxAge = 30 * 60 * 1000;
 let deployedStickerMemoryCache = null;
 let deployedStickerMemoryCacheAt = 0;
@@ -2060,7 +2060,7 @@ async function readDeployedBasicCategories() {
         const relativeName = entry.path.slice(categoryPath.length);
         if (!relativeName || relativeName.includes("/")) return [];
         const fileName = relativeName;
-        const url = `https://raw.githubusercontent.com/zyzl32823-hub/ffxivmentor/main/${encodeGithubRawPath(entry.path)}`;
+        const url = new URL(`/${encodeGithubRawPath(entry.path)}`, location.origin).href;
         if (/\.ico$/i.test(fileName)) { iconUrl = url; return []; }
         if (!stickerImagePattern.test(fileName)) return [];
         const code = fileName.replace(/\.[^.]+$/, "");
