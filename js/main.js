@@ -352,12 +352,18 @@ async function getWorkbookPartPaths(entries) {
 async function captureWorkbookCellStyles(workbook, originalBytes) {
   const entries = zipParse(originalBytes), decoder = new TextDecoder();
   const {sheets, stylesPath} = await getWorkbookPartPaths(entries);
-  const maps = {}, sheetPaths = {};
+  const maps = {}, sheetPaths = {}, worksheetMetadata = {};
   for (const sheetName of workbook.SheetNames) {
     const path = sheets.get(sheetName), entry = path && entries.get(path);
     if (!entry) continue;
     sheetPaths[sheetName] = path;
     const xml = decoder.decode(await zipInflate(entry)), map = maps[sheetName] = {};
+    // SheetJS CE 不会完整往返条件格式。单独保存原工作表中的条件格式节点、扩展节点和命名空间。
+    const rootTag = xml.match(/<worksheet\b[^>]*>/)?.[0] || "";
+    const namespaceAttrs = [...rootTag.matchAll(/\s(?:xmlns(?::[\w.-]+)?|mc:Ignorable)=["'][^"']*["']/g)].map(m => m[0]);
+    const conditionalFormatting = xml.match(/<conditionalFormatting\b[^>]*\/>|<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>/g) || [];
+    const extLst = xml.match(/<extLst\b[^>]*\/>|<extLst\b[^>]*>[\s\S]*?<\/extLst>/)?.[0] || "";
+    worksheetMetadata[sheetName] = {namespaceAttrs, conditionalFormatting, extLst};
     for (const match of xml.matchAll(/<c\b[^>]*>/g)) {
       const address = xmlAttr(match[0], "r"), style = xmlAttr(match[0], "s");
       if (!address) continue;
@@ -372,10 +378,10 @@ async function captureWorkbookCellStyles(workbook, originalBytes) {
     }
   }
   const styles = entries.get(stylesPath);
-  if (!styles) return {entries, maps, sheetPaths, stylesPath, styleBytes:null, themeEntries:[]};
+  if (!styles) return {entries, maps, sheetPaths, stylesPath, worksheetMetadata, styleBytes:null, themeEntries:[]};
   const styleBytes = await zipInflate(styles), themeEntries = [];
   for (const [name, entry] of entries) if (/^xl\/theme\//.test(name)) themeEntries.push({name, bytes:await zipInflate(entry)});
-  return {entries, maps, sheetPaths, stylesPath, styleBytes, themeEntries};
+  return {entries, maps, sheetPaths, stylesPath, worksheetMetadata, styleBytes, themeEntries};
 }
 function columnIndexFromAddress(address) {
   const letters = address.match(/^[A-Z]+/i)?.[0]?.toUpperCase() || "A";
@@ -425,6 +431,30 @@ async function restoreWorkbookCellStyles(outputBytes, styleSnapshot, workbook) {
       if (id > 0) styleByAddress[address] = id;
     }
     let xml = decoder.decode(await zipInflate(entry));
+    const originalMetadata = styleSnapshot.worksheetMetadata?.[sheetName];
+    if (originalMetadata) {
+      // 补回条件格式所需的命名空间声明（例如 x14、xm、mc）。
+      const outputRoot = xml.match(/<worksheet\b[^>]*>/)?.[0];
+      if (outputRoot) {
+        let nextRoot = outputRoot;
+        for (const attr of originalMetadata.namespaceAttrs || []) {
+          const name = attr.trim().split("=")[0];
+          if (!new RegExp(`\\s${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}=`).test(nextRoot)) nextRoot = nextRoot.replace(/>$/, `${attr}>`);
+        }
+        xml = xml.replace(outputRoot, nextRoot);
+      }
+      // 删除 SheetJS 重建出的条件格式节点，再放回原始节点，保留公式、范围、优先级和 dxfId。
+      xml = xml.replace(/<conditionalFormatting\b[^>]*\/>|<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>/g, "");
+      const cf = (originalMetadata.conditionalFormatting || []).join("");
+      if (cf) {
+        const anchor = xml.search(/<(?:hyperlinks|printOptions|pageMargins|pageSetup|headerFooter|drawing|legacyDrawing|legacyDrawingHF|picture|oleObjects|controls|extLst)\b/);
+        if (anchor >= 0) xml = xml.slice(0, anchor) + cf + xml.slice(anchor);
+        else xml = xml.replace(/<\/worksheet>$/, `${cf}</worksheet>`);
+      }
+      // extLst 可能承载 x14 条件格式；恢复原始扩展列表，避免规则只在 Excel 扩展层中时丢失。
+      xml = xml.replace(/<extLst\b[^>]*\/>|<extLst\b[^>]*>[\s\S]*?<\/extLst>/g, "");
+      if (originalMetadata.extLst) xml = xml.replace(/<\/worksheet>$/, `${originalMetadata.extLst}</worksheet>`);
+    }
     xml = xml.replace(/<c\b[^>]*>/g, tag => {
       const address = xmlAttr(tag, "r");
       if (!address) return tag;
