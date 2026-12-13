@@ -237,6 +237,139 @@ async function readWorkbookSnapshot() {
 }
 
 // 写入后重新打开文件并逐字节核验，只有磁盘内容确实等于待写入内容才算保存成功。
+// XLSX 样式保留：从原始 XLSX 读取 cellXfs 索引，并在保存后的工作表 XML 中恢复样式引用。
+function zipReadU16(bytes, offset) { return bytes[offset] | (bytes[offset + 1] << 8); }
+function zipReadU32(bytes, offset) { return (bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0; }
+function zipWriteU16(view, offset, value) { view.setUint16(offset, value, true); }
+function zipWriteU32(view, offset, value) { view.setUint32(offset, value >>> 0, true); }
+function zipFindEndRecord(bytes) {
+  const min = Math.max(0, bytes.length - 65557);
+  for (let i = bytes.length - 22; i >= min; i--) if (zipReadU32(bytes, i) === 0x06054b50) return i;
+  throw new Error("Excel 压缩包目录损坏，无法保留单元格样式。");
+}
+function zipParse(bytesLike) {
+  const bytes = bytesLike instanceof Uint8Array ? bytesLike : new Uint8Array(bytesLike);
+  const end = zipFindEndRecord(bytes), count = zipReadU16(bytes, end + 10), centralSize = zipReadU32(bytes, end + 12), centralOffset = zipReadU32(bytes, end + 16);
+  if (count === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff) throw new Error("暂不支持超过 4GB 的 Excel 文件。");
+  const decoder = new TextDecoder(); const entries = new Map(); let p = centralOffset;
+  for (let i = 0; i < count; i++) {
+    if (zipReadU32(bytes, p) !== 0x02014b50) throw new Error("Excel 压缩包目录条目无效。");
+    const flags = zipReadU16(bytes, p + 8), method = zipReadU16(bytes, p + 10), time = zipReadU16(bytes, p + 12), date = zipReadU16(bytes, p + 14);
+    const crc = zipReadU32(bytes, p + 16), compressedSize = zipReadU32(bytes, p + 20), size = zipReadU32(bytes, p + 24);
+    const nameLength = zipReadU16(bytes, p + 28), extraLength = zipReadU16(bytes, p + 30), commentLength = zipReadU16(bytes, p + 32), localOffset = zipReadU32(bytes, p + 42);
+    if (compressedSize === 0xffffffff || size === 0xffffffff || localOffset === 0xffffffff) throw new Error("暂不支持 ZIP64 格式的 Excel 文件。");
+    const nameBytes = bytes.slice(p + 46, p + 46 + nameLength), name = decoder.decode(nameBytes);
+    if (zipReadU32(bytes, localOffset) !== 0x04034b50) throw new Error("Excel 压缩包文件头无效。");
+    const localNameLength = zipReadU16(bytes, localOffset + 26), localExtraLength = zipReadU16(bytes, localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    entries.set(name, {name, nameBytes, flags, method, time, date, crc, compressedSize, size, compressed: bytes.slice(dataStart, dataStart + compressedSize)});
+    p += 46 + nameLength + extraLength + commentLength;
+  }
+  return entries;
+}
+async function zipInflate(entry) {
+  if (entry.method === 0) return entry.compressed.slice();
+  if (entry.method !== 8) throw new Error(`Excel 使用了暂不支持的 ZIP 压缩方式：${entry.method}`);
+  if (typeof DecompressionStream === "undefined") throw new Error("当前浏览器不支持 XLSX 样式保留所需的解压功能，请使用最新版 Chrome 或 Edge。");
+  const stream = new Blob([entry.compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function zipDeflate(bytes) {
+  if (typeof CompressionStream === "undefined") throw new Error("当前浏览器不支持 XLSX 样式保留所需的压缩功能，请使用最新版 Chrome 或 Edge。");
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+let zipCrcTable;
+function zipCrc32(bytes) {
+  if (!zipCrcTable) { zipCrcTable = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1); zipCrcTable[n] = c >>> 0; } }
+  let crc = 0xffffffff; for (const b of bytes) crc = zipCrcTable[(crc ^ b) & 255] ^ (crc >>> 8); return (crc ^ 0xffffffff) >>> 0;
+}
+async function zipBuild(entries) {
+  const localParts = [], centralParts = []; let offset = 0;
+  for (const entry of entries.values()) {
+    const name = entry.nameBytes || new TextEncoder().encode(entry.name), data = entry.replacementBytes;
+    let method = entry.method, compressed = entry.compressed, size = entry.size, crc = entry.crc;
+    if (data) { compressed = await zipDeflate(data); method = 8; size = data.length; crc = zipCrc32(data); }
+    const local = new Uint8Array(30 + name.length + compressed.length), lv = new DataView(local.buffer);
+    zipWriteU32(lv, 0, 0x04034b50); zipWriteU16(lv, 4, 20); zipWriteU16(lv, 6, 0x0800); zipWriteU16(lv, 8, method);
+    zipWriteU16(lv, 10, entry.time || 0); zipWriteU16(lv, 12, entry.date || 0); zipWriteU32(lv, 14, crc); zipWriteU32(lv, 18, compressed.length); zipWriteU32(lv, 22, size);
+    zipWriteU16(lv, 26, name.length); zipWriteU16(lv, 28, 0); local.set(name, 30); local.set(compressed, 30 + name.length); localParts.push(local);
+    const central = new Uint8Array(46 + name.length), cv = new DataView(central.buffer);
+    zipWriteU32(cv, 0, 0x02014b50); zipWriteU16(cv, 4, 20); zipWriteU16(cv, 6, 20); zipWriteU16(cv, 8, 0x0800); zipWriteU16(cv, 10, method);
+    zipWriteU16(cv, 12, entry.time || 0); zipWriteU16(cv, 14, entry.date || 0); zipWriteU32(cv, 16, crc); zipWriteU32(cv, 20, compressed.length); zipWriteU32(cv, 24, size);
+    zipWriteU16(cv, 28, name.length); zipWriteU16(cv, 30, 0); zipWriteU16(cv, 32, 0); zipWriteU16(cv, 34, 0); zipWriteU16(cv, 36, 0); zipWriteU32(cv, 38, 0); zipWriteU32(cv, 42, offset); central.set(name, 46); centralParts.push(central);
+    offset += local.length;
+  }
+  const centralSize = centralParts.reduce((n, p) => n + p.length, 0), end = new Uint8Array(22), ev = new DataView(end.buffer);
+  zipWriteU32(ev, 0, 0x06054b50); zipWriteU16(ev, 4, 0); zipWriteU16(ev, 6, 0); zipWriteU16(ev, 8, entries.size); zipWriteU16(ev, 10, entries.size); zipWriteU32(ev, 12, centralSize); zipWriteU32(ev, 16, offset); zipWriteU16(ev, 20, 0);
+  const total = offset + centralSize + end.length, result = new Uint8Array(total); let pos = 0;
+  for (const part of localParts) { result.set(part, pos); pos += part.length; }
+  for (const part of centralParts) { result.set(part, pos); pos += part.length; }
+  result.set(end, pos); return result;
+}
+function xmlAttr(tag, name) { const match = tag.match(new RegExp(`(?:^|\\s)${name}=["']([^"']*)["']`)); return match ? match[1] : null; }
+async function captureWorkbookCellStyles(workbook, originalBytes) {
+  const entries = zipParse(originalBytes), decoder = new TextDecoder(), maps = {};
+  for (let i = 0; i < workbook.SheetNames.length; i++) {
+    const sheetName = workbook.SheetNames[i], path = `xl/worksheets/sheet${i + 1}.xml`, entry = entries.get(path);
+    if (!entry) continue;
+    const xml = decoder.decode(await zipInflate(entry)), map = maps[sheetName] = {};
+    for (const match of xml.matchAll(/<c\b[^>]*>/g)) {
+      const address = xmlAttr(match[0], "r"), style = xmlAttr(match[0], "s");
+      if (!address || style == null || Number(style) === 0) continue;
+      const id = Number(style); map[address] = id;
+      const cell = workbook.Sheets[sheetName]?.[address]; if (cell) cell.__ffxivStyleId = id;
+    }
+  }
+  const styles = entries.get("xl/styles.xml");
+  if (!styles) return {entries, maps, styleBytes:null, themeEntries:[]};
+  const styleBytes = await zipInflate(styles), themeEntries = [];
+  for (const [name, entry] of entries) if (/^xl\/theme\//.test(name)) themeEntries.push({name, bytes:await zipInflate(entry)});
+  return {entries, maps, styleBytes, themeEntries};
+}
+function columnIndexFromAddress(address) { const letters = address.match(/^[A-Z]+/i)?.[0]?.toUpperCase() || "A"; let n=0; for (const ch of letters) n=n*26+ch.charCodeAt(0)-64; return n-1; }
+async function restoreWorkbookCellStyles(outputBytes, styleSnapshot, workbook) {
+  if (!styleSnapshot?.styleBytes) return outputBytes;
+  const outputEntries = zipParse(outputBytes), encoder = new TextEncoder(), decoder = new TextDecoder();
+  const styleEntries = new Map();
+  for (let i = 0; i < workbook.SheetNames.length; i++) {
+    const sheetName = workbook.SheetNames[i], sheet = workbook.Sheets[sheetName], path = `xl/worksheets/sheet${i + 1}.xml`, entry = outputEntries.get(path);
+    if (!entry || !sheet) continue;
+    const originalMap = styleSnapshot.maps[sheetName] || {}, styleByAddress = {};
+    const addresses = Object.keys(sheet).filter(key => /^[A-Z]+[0-9]+$/.test(key));
+    for (const address of addresses) {
+      const cell = sheet[address]; if (!cell || typeof cell !== "object") continue;
+      let id = Number(cell.__ffxivStyleId || originalMap[address] || 0);
+      if (!id) {
+        const row = Number(address.match(/[0-9]+$/)?.[0] || 1), col = columnIndexFromAddress(address);
+        for (let r = row - 1; r >= 1 && !id; r--) {
+          const above = sheet[XLSX.utils.encode_cell({r:r-1,c:col})];
+          id = Number(above?.__ffxivStyleId || originalMap[XLSX.utils.encode_cell({r:r-1,c:col})] || 0);
+        }
+      }
+      if (id) styleByAddress[address] = id;
+    }
+    let xml = decoder.decode(await zipInflate(entry));
+    xml = xml.replace(/<c\b[^>]*>/g, tag => {
+      const address = xmlAttr(tag, "r"), id = address ? styleByAddress[address] : 0;
+      if (!address) return tag;
+      const withoutStyle = tag.replace(/\s+s=["'][^"']*["']/g, "");
+      return id ? withoutStyle.replace(/>$/, ` s="${id}">`) : withoutStyle;
+    });
+    entry.replacementBytes = encoder.encode(xml);
+    styleEntries.set(path, true);
+  }
+  const styleEntry = outputEntries.get("xl/styles.xml");
+  if (styleEntry) styleEntry.replacementBytes = styleSnapshot.styleBytes;
+  else outputEntries.set("xl/styles.xml", {name:"xl/styles.xml",nameBytes:encoder.encode("xl/styles.xml"),flags:0,method:8,time:0,date:0,crc:0,compressedSize:0,size:0,compressed:new Uint8Array(0),replacementBytes:styleSnapshot.styleBytes});
+  for (const theme of styleSnapshot.themeEntries) {
+    const existing = outputEntries.get(theme.name);
+    if (existing) existing.replacementBytes = theme.bytes;
+    else outputEntries.set(theme.name, {name:theme.name,nameBytes:encoder.encode(theme.name),flags:0,method:8,time:0,date:0,crc:0,compressedSize:0,size:0,compressed:new Uint8Array(0),replacementBytes:theme.bytes});
+  }
+  return zipBuild(outputEntries);
+}
+
 function byteArraysEqual(left, right) {
   const a = new Uint8Array(left), b = new Uint8Array(right);
   if (a.length !== b.length) return false;
@@ -244,7 +377,9 @@ function byteArraysEqual(left, right) {
   return true;
 }
 
-async function writeWorkbookBytes(output, sourceSnapshot) {
+async function writeWorkbookBytes(output, sourceSnapshot, styleSnapshot, workbook) {
+  // 将原工作簿的样式表及单元格样式索引合并回 SheetJS 输出，避免整本重写时丢失自定义格式。
+  output = await restoreWorkbookCellStyles(output, styleSnapshot, workbook);
   // 每次保存都重新从项目/data 目录取得句柄，不复用旧的 Excel 文件句柄。
   const targetHandle = await refreshWorkbookHandle();
   const latestSnapshot = await readWorkbookSnapshot();
@@ -815,6 +950,7 @@ async function saveRecordEdit(record, editor) {
     selectedFileHandle = snapshot.handle;
     const file = snapshot.file;
     const workbook = XLSX.read(snapshot.bytes, {type:"array", cellDates:true});
+    const styleSnapshot = await captureWorkbookCellStyles(workbook, snapshot.bytes);
     const {sheet, indexes} = getRecordSheet(workbook);
     const recordsRange = XLSX.utils.decode_range(sheet["!ref"] || "A1:A1");
     let rowIndex = -1;
@@ -823,6 +959,28 @@ async function saveRecordEdit(record, editor) {
       if (countCell && String(countCell.v) === String(record.count)) { rowIndex = r; break; }
     }
     if (rowIndex < 0) throw new Error(`找不到第 ${record.count} 次记录，请重新读取 Excel。`);
+
+    // 编辑后内容与原记录完全一致，且没有新增/清除图片时，视为未发生修改。
+    // 必须在 writeBackup 和 XLSX.write 之前判断，避免空保存生成备份或增加提醒计数。
+    const cellValue = column => {
+      const cell = sheet[XLSX.utils.encode_cell({r:rowIndex, c:column})];
+      if (!cell || cell.v == null) return "";
+      if (column === indexes["日期"]) return displayRecordDate(cell.v);
+      return String(cell.v).trim();
+    };
+    const unchanged =
+      cellValue(indexes["日期"]) === values.date &&
+      cellValue(indexes["职业"]) === values.job &&
+      cellValue(indexes["副本名"]) === values.duty &&
+      cellValue(indexes["感言"]) === values.comment &&
+      newImages.length === 0 && !clearExistingImages;
+    if (unchanged) {
+      editingRecordCount = null;
+      await renderRecordHistory(workbook);
+      $("saveStatus").textContent = "无未保存修改";
+      return true;
+    }
+
     const setValue = (column, value, isDate=false) => {
       const address = XLSX.utils.encode_cell({r:rowIndex, c:column});
       if (value === "") sheet[address] = {t:"s", v:""};
@@ -863,7 +1021,7 @@ async function saveRecordEdit(record, editor) {
     }
     const backupName = await writeBackup(backupDir, file, snapshot.bytes);
     const output = XLSX.write(workbook, {bookType:"xlsx", type:"array", cellDates:true});
-    await writeWorkbookBytes(output, snapshot);
+    await writeWorkbookBytes(output, snapshot, styleSnapshot, workbook);
     await recordTableModification();
     for (const path of removedImagePaths) { try { await removeProjectFile(path); } catch (cleanupError) { console.warn("图片文件清理失败：", cleanupError); } }
     editingRecordCount = null;
@@ -889,6 +1047,7 @@ async function deleteRecord(record) {
     selectedFileHandle = snapshot.handle;
     const file = snapshot.file;
     const workbook = XLSX.read(snapshot.bytes, {type:"array", cellDates:true});
+    const styleSnapshot = await captureWorkbookCellStyles(workbook, snapshot.bytes);
     const {sheet, indexes} = getRecordSheet(workbook);
     const range = XLSX.utils.decode_range(sheet["!ref"] || "A1:A1");
     let targetRow = -1;
@@ -952,7 +1111,7 @@ async function deleteRecord(record) {
 
     await writeBackup(backupDir, file, snapshot.bytes);
     const output = XLSX.write(workbook, {bookType:"xlsx", type:"array", cellDates:true});
-    await writeWorkbookBytes(output, snapshot);
+    await writeWorkbookBytes(output, snapshot, styleSnapshot, workbook);
     await recordTableModification();
 
     for (const path of imagePathsToDelete) {
@@ -2627,6 +2786,7 @@ async function saveRecord(options = {}) {
     selectedFileHandle = snapshot.handle;
     const currentFile = snapshot.file;
     const workbook = XLSX.read(snapshot.bytes,{type:"array",cellDates:true});
+    const styleSnapshot = await captureWorkbookCellStyles(workbook, snapshot.bytes);
     const {sheet:recordsSheet,indexes} = getRecordSheet(workbook);
     const nextCount = getNextRecordCount(workbook);
     const startCount = insertAtCount ?? nextCount;
@@ -2691,7 +2851,7 @@ async function saveRecord(options = {}) {
     }
 
     const output = XLSX.write(workbook,{bookType:"xlsx",type:"array",cellDates:true});
-    await writeWorkbookBytes(output,snapshot);
+    await writeWorkbookBytes(output,snapshot,styleSnapshot,workbook);
     writeCompleted = true;
     for (const path of shiftedImagePathsToDelete) { try { await removeProjectFile(path); } catch (cleanupError) { console.warn("顺延图片旧文件清理失败：", path, cleanupError); } }
     hasUnsavedChanges = false;
