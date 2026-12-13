@@ -331,7 +331,6 @@ function columnIndexFromAddress(address) { const letters = address.match(/^[A-Z]
 async function restoreWorkbookCellStyles(outputBytes, styleSnapshot, workbook) {
   if (!styleSnapshot?.styleBytes) return outputBytes;
   const outputEntries = zipParse(outputBytes), encoder = new TextEncoder(), decoder = new TextDecoder();
-  const styleEntries = new Map();
   for (let i = 0; i < workbook.SheetNames.length; i++) {
     const sheetName = workbook.SheetNames[i], sheet = workbook.Sheets[sheetName], path = `xl/worksheets/sheet${i + 1}.xml`, entry = outputEntries.get(path);
     if (!entry || !sheet) continue;
@@ -343,21 +342,91 @@ async function restoreWorkbookCellStyles(outputBytes, styleSnapshot, workbook) {
       if (!id) {
         const row = Number(address.match(/[0-9]+$/)?.[0] || 1), col = columnIndexFromAddress(address);
         for (let r = row - 1; r >= 1 && !id; r--) {
-          const above = sheet[XLSX.utils.encode_cell({r:r-1,c:col})];
-          id = Number(above?.__ffxivStyleId || originalMap[XLSX.utils.encode_cell({r:r-1,c:col})] || 0);
+          const aboveAddress = XLSX.utils.encode_cell({r:r-1,c:col});
+          const above = sheet[aboveAddress];
+          id = Number(above?.__ffxivStyleId || originalMap[aboveAddress] || 0);
         }
       }
       if (id) styleByAddress[address] = id;
     }
+    // 关键：原工作表中带样式的空白单元格不会进入 SheetJS 的 sheet 对象，
+    // 因此必须直接依据原始 XML 样式映射补回，不能只遍历 sheet 中有值的单元格。
+    for (const [address, id] of Object.entries(originalMap)) {
+      if (id) styleByAddress[address] = Number(id);
+    }
+
     let xml = decoder.decode(await zipInflate(entry));
+    const missingByRow = new Map();
+    const existingAddresses = new Set();
     xml = xml.replace(/<c\b[^>]*>/g, tag => {
-      const address = xmlAttr(tag, "r"), id = address ? styleByAddress[address] : 0;
+      const address = xmlAttr(tag, "r");
       if (!address) return tag;
+      existingAddresses.add(address);
+      const id = styleByAddress[address] || 0;
       const withoutStyle = tag.replace(/\s+s=["'][^"']*["']/g, "");
       return id ? withoutStyle.replace(/>$/, ` s="${id}">`) : withoutStyle;
     });
+    for (const [address, id] of Object.entries(styleByAddress)) {
+      if (!id || existingAddresses.has(address)) continue;
+      const row = Number(address.match(/[0-9]+$/)?.[0] || 1);
+      if (!missingByRow.has(row)) missingByRow.set(row, []);
+      missingByRow.get(row).push({address, id, col:columnIndexFromAddress(address)});
+    }
+    if (missingByRow.size) {
+      const missingRows = new Set(missingByRow.keys());
+      for (const cells of missingByRow.values()) cells.sort((a,b) => a.col-b.col);
+      const insertIntoRow = (rowXml, rowNumber) => {
+        const cells = missingByRow.get(rowNumber);
+        if (!cells?.length) return rowXml;
+        for (const cell of cells) {
+          const cellXml = `<c r="${cell.address}" s="${cell.id}"/>`;
+          let inserted = false;
+          rowXml = rowXml.replace(/<c\b[^>]*\br="([A-Z]+[0-9]+)"[^>]*>/g, (tag, otherAddress) => {
+            if (inserted || columnIndexFromAddress(otherAddress) <= cell.col) return tag;
+            inserted = true;
+            return `${cellXml}${tag}`;
+          });
+          if (!inserted) rowXml = rowXml.replace(/<\/row>$/, `${cellXml}</row>`);
+        }
+        missingRows.delete(rowNumber);
+        return rowXml;
+      };
+      xml = xml.replace(/<row\b[^>]*\br="(\d+)"[^>]*(?:\/>|>[\s\S]*?<\/row>)/g, rowXml => {
+        const rowNumber = Number(xmlAttr(rowXml.match(/^<row\b[^>]*>/)?.[0] || "", "r"));
+        if (!rowNumber || !missingRows.has(rowNumber)) return rowXml;
+        if (/\/>$/.test(rowXml)) rowXml = rowXml.replace(/\/>$/, "></row>");
+        return insertIntoRow(rowXml, rowNumber);
+      });
+      // 极少数原始空白格式行可能被 SheetJS 整行省略；合并并按行号排序重建 sheetData。
+      if (missingRows.size) {
+        xml = xml.replace(/<sheetData([^>]*)>([\s\S]*?)<\/sheetData>/, (whole, attrs, body) => {
+          const rowMap = new Map();
+          body.replace(/<row\b[^>]*\br="(\d+)"[^>]*(?:\/>|>[\s\S]*?<\/row>)/g, rowXml => {
+            const openTag = rowXml.match(/^<row\b[^>]*>/)?.[0] || "";
+            const rowNumber = Number(xmlAttr(openTag, "r"));
+            if (rowNumber) rowMap.set(rowNumber, rowXml);
+            return rowXml;
+          });
+          for (const rowNumber of missingRows) {
+            const cells = (missingByRow.get(rowNumber) || []).map(cell=>`<c r="${cell.address}" s="${cell.id}"/>`).join("");
+            rowMap.set(rowNumber, `<row r="${rowNumber}">${cells}</row>`);
+          }
+          return `<sheetData${attrs}>${[...rowMap.entries()].sort((a,b)=>a[0]-b[0]).map(item=>item[1]).join("")}</sheetData>`;
+        });
+      }
+      // 更新 dimension，避免补回的空白格式单元格落在工作表声明范围之外。
+      const allStyled = Object.keys(styleByAddress);
+      if (allStyled.length) {
+        const coords = allStyled.map(address => XLSX.utils.decode_cell(address));
+        const maxR = Math.max(...coords.map(c=>c.r)), maxC = Math.max(...coords.map(c=>c.c));
+        xml = xml.replace(/<dimension\b([^>]*)\bref="([^"]+)"([^>]*)\/>/, (whole, before, ref, after) => {
+          const range = XLSX.utils.decode_range(ref);
+          range.e.r = Math.max(range.e.r, maxR); range.e.c = Math.max(range.e.c, maxC);
+          return `<dimension${before}ref="${XLSX.utils.encode_range(range)}"${after}/>`;
+        });
+      }
+    }
     entry.replacementBytes = encoder.encode(xml);
-    styleEntries.set(path, true);
   }
   const styleEntry = outputEntries.get("xl/styles.xml");
   if (styleEntry) styleEntry.replacementBytes = styleSnapshot.styleBytes;
