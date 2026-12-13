@@ -308,161 +308,136 @@ async function zipBuild(entries) {
   result.set(end, pos); return result;
 }
 function xmlAttr(tag, name) { const match = tag.match(new RegExp(`(?:^|\\s)${name}=["']([^"']*)["']`)); return match ? match[1] : null; }
-function normalizeZipPath(path) {
+function decodeXmlText(value) {
+  return String(value || "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+}
+function normalizeZipPartPath(path) {
   const parts = [];
-  for (const part of path.replace(/^\/+/, "").split("/")) {
+  for (const part of String(path || "").replace(/\\/g, "/").split("/")) {
     if (!part || part === ".") continue;
     if (part === "..") parts.pop(); else parts.push(part);
   }
   return parts.join("/");
 }
-async function resolveWorkbookSheetPaths(entries, workbook) {
+async function getWorkbookPartPaths(entries) {
   const decoder = new TextDecoder();
   const workbookEntry = entries.get("xl/workbook.xml");
   const relsEntry = entries.get("xl/_rels/workbook.xml.rels");
-  if (!workbookEntry || !relsEntry) throw new Error("无法定位 Excel 工作表关系，已停止保存以避免破坏样式。");
+  if (!workbookEntry || !relsEntry) throw new Error("Excel 工作簿缺少 workbook.xml 或关系文件，无法安全定位工作表。");
   const workbookXml = decoder.decode(await zipInflate(workbookEntry));
   const relsXml = decoder.decode(await zipInflate(relsEntry));
-  const targets = new Map();
-  for (const match of relsXml.matchAll(/<Relationship\b[^>]*>/g)) {
-    const tag = match[0], id = xmlAttr(tag, "Id"), target = xmlAttr(tag, "Target");
-    if (id && target) targets.set(id, normalizeZipPath(target.startsWith("/") ? target : `xl/${target}`));
+  const relationships = new Map();
+  for (const match of relsXml.matchAll(/<Relationship\b[^>]*\/?\s*>/g)) {
+    const tag = match[0], id = xmlAttr(tag, "Id"), target = xmlAttr(tag, "Target"), mode = xmlAttr(tag, "TargetMode");
+    if (!id || !target || mode === "External") continue;
+    const path = target.startsWith("/") ? normalizeZipPartPath(target) : normalizeZipPartPath(`xl/${target}`);
+    relationships.set(id, path);
   }
-  const result = new Map();
-  for (const match of workbookXml.matchAll(/<sheet\b[^>]*>/g)) {
-    const tag = match[0], name = xmlAttr(tag, "name"), relId = xmlAttr(tag, "r:id");
-    const path = targets.get(relId);
-    if (name && path) result.set(name, path);
+  const sheets = new Map();
+  for (const match of workbookXml.matchAll(/<sheet\b[^>]*\/?\s*>/g)) {
+    const tag = match[0], name = decodeXmlText(xmlAttr(tag, "name")), rid = xmlAttr(tag, "r:id");
+    const path = relationships.get(rid);
+    if (name && path) sheets.set(name, path);
   }
-  for (const name of workbook.SheetNames) if (!result.has(name)) throw new Error(`无法解析工作表“${name}”对应的 XLSX XML。`);
-  return result;
+  let stylesPath = "xl/styles.xml";
+  for (const match of relsXml.matchAll(/<Relationship\b[^>]*\/?\s*>/g)) {
+    const tag = match[0], type = xmlAttr(tag, "Type") || "", target = xmlAttr(tag, "Target"), mode = xmlAttr(tag, "TargetMode");
+    if (/\/styles$/.test(type) && target && mode !== "External") {
+      stylesPath = target.startsWith("/") ? normalizeZipPartPath(target) : normalizeZipPartPath(`xl/${target}`);
+      break;
+    }
+  }
+  return {sheets, stylesPath};
 }
 async function captureWorkbookCellStyles(workbook, originalBytes) {
-  const entries = zipParse(originalBytes), decoder = new TextDecoder(), maps = {}, sheetMeta = {};
-  const paths = await resolveWorkbookSheetPaths(entries, workbook);
+  const entries = zipParse(originalBytes), decoder = new TextDecoder();
+  const {sheets, stylesPath} = await getWorkbookPartPaths(entries);
+  const maps = {}, sheetPaths = {};
   for (const sheetName of workbook.SheetNames) {
-    const path = paths.get(sheetName), entry = entries.get(path);
-    if (!entry) throw new Error(`原始 Excel 缺少工作表 XML：${sheetName}`);
+    const path = sheets.get(sheetName), entry = path && entries.get(path);
+    if (!entry) continue;
+    sheetPaths[sheetName] = path;
     const xml = decoder.decode(await zipInflate(entry)), map = maps[sheetName] = {};
     for (const match of xml.matchAll(/<c\b[^>]*>/g)) {
-      const tag = match[0], address = xmlAttr(tag, "r"), style = xmlAttr(tag, "s");
-      if (!address || style == null || Number(style) === 0) continue;
-      map[address] = Number(style);
+      const address = xmlAttr(match[0], "r"), style = xmlAttr(match[0], "s");
+      if (!address) continue;
       const cell = workbook.Sheets[sheetName]?.[address];
-      if (cell) cell.__ffxivStyleId = Number(style);
-    }
-    const cols = xml.match(/<cols\b[^>]*>[\s\S]*?<\/cols>/)?.[0] || "";
-    const sheetFormatPr = xml.match(/<sheetFormatPr\b[^>]*\/>/)?.[0] || "";
-    const rowAttrs = {};
-    for (const match of xml.matchAll(/<row\b[^>]*>/g)) {
-      const tag = match[0], row = xmlAttr(tag, "r");
-      if (!row) continue;
-      const attrs = {};
-      for (const key of ["s", "customFormat", "ht", "customHeight", "hidden", "outlineLevel", "collapsed", "thickTop", "thickBot", "ph"]) {
-        const value = xmlAttr(tag, key); if (value != null) attrs[key] = value;
+      if (cell && typeof cell === "object") cell.__ffxivOriginalCell = true;
+      if (style == null || !/^\d+$/.test(style)) continue;
+      const id = Number(style);
+      if (id > 0) {
+        map[address] = id;
+        if (cell && typeof cell === "object") cell.__ffxivStyleId = id;
       }
-      if (Object.keys(attrs).length) rowAttrs[row] = attrs;
     }
-    sheetMeta[sheetName] = {path, cols, sheetFormatPr, rowAttrs};
   }
-  const styles = entries.get("xl/styles.xml");
-  if (!styles) throw new Error("原始 Excel 缺少 styles.xml，无法保证样式完整保留。");
+  const styles = entries.get(stylesPath);
+  if (!styles) return {entries, maps, sheetPaths, stylesPath, styleBytes:null, themeEntries:[]};
   const styleBytes = await zipInflate(styles), themeEntries = [];
   for (const [name, entry] of entries) if (/^xl\/theme\//.test(name)) themeEntries.push({name, bytes:await zipInflate(entry)});
-  return {entries, maps, sheetMeta, styleBytes, themeEntries};
+  return {entries, maps, sheetPaths, stylesPath, styleBytes, themeEntries};
 }
-function columnIndexFromAddress(address) { const letters = address.match(/^[A-Z]+/i)?.[0]?.toUpperCase() || "A"; let n=0; for (const ch of letters) n=n*26+ch.charCodeAt(0)-64; return n-1; }
+function columnIndexFromAddress(address) {
+  const letters = address.match(/^[A-Z]+/i)?.[0]?.toUpperCase() || "A";
+  let n = 0; for (const ch of letters) n = n * 26 + ch.charCodeAt(0) - 64;
+  return n - 1;
+}
 async function restoreWorkbookCellStyles(outputBytes, styleSnapshot, workbook) {
-  if (!styleSnapshot?.styleBytes) throw new Error("缺少原始 Excel 样式快照，已停止保存以避免丢失格式。");
+  if (!styleSnapshot?.styleBytes) return outputBytes;
   const outputEntries = zipParse(outputBytes), encoder = new TextEncoder(), decoder = new TextDecoder();
-  const outputPaths = await resolveWorkbookSheetPaths(outputEntries, workbook);
+  const outputPaths = await getWorkbookPartPaths(outputEntries);
   for (const sheetName of workbook.SheetNames) {
-    const sheet = workbook.Sheets[sheetName], path = outputPaths.get(sheetName), entry = outputEntries.get(path);
-    if (!entry || !sheet) throw new Error(`保存后的 Excel 缺少工作表：${sheetName}`);
-    const originalMap = styleSnapshot.maps[sheetName] || {}, meta = styleSnapshot.sheetMeta[sheetName] || {};
+    const sheet = workbook.Sheets[sheetName];
+    const path = outputPaths.sheets.get(sheetName);
+    const entry = path && outputEntries.get(path);
+    if (!entry || !sheet) continue;
+    const originalMap = styleSnapshot.maps[sheetName] || {};
+    const originalStyledAddresses = Object.keys(originalMap);
+    const styleByAddress = {};
+    const addresses = Object.keys(sheet).filter(key => /^[A-Z]+[0-9]+$/.test(key));
+    for (const address of addresses) {
+      const cell = sheet[address];
+      if (!cell || typeof cell !== "object") continue;
+      let id = Number(cell.__ffxivStyleId || originalMap[address] || 0);
+      // 新增记录没有原始样式索引时，沿用同列最近的原始数据行样式。
+      if (!id && !cell.__ffxivOriginalCell) {
+        const row = Number(address.match(/[0-9]+$/)?.[0] || 1);
+        const col = columnIndexFromAddress(address);
+        let bestDistance = Infinity, bestIsBelow = false;
+        // 优先从当前工作表中相邻的原始数据单元格继承，插入行后样式会随原记录一起移动。
+        for (const otherAddress of addresses) {
+          if (otherAddress === address || columnIndexFromAddress(otherAddress) !== col) continue;
+          const otherCell = sheet[otherAddress];
+          if (!otherCell || typeof otherCell !== "object") continue;
+          let candidateStyle = Number(otherCell.__ffxivStyleId || 0);
+          if (!candidateStyle && !otherCell.__ffxivOriginalCell) candidateStyle = Number(originalMap[otherAddress] || 0);
+          if (!candidateStyle) continue;
+          const candidateRow = Number(otherAddress.match(/[0-9]+$/)?.[0] || 0);
+          const distance = Math.abs(candidateRow - row);
+          const isBelow = candidateRow > row;
+          if (distance < bestDistance || (distance === bestDistance && isBelow && !bestIsBelow)) {
+            bestDistance = distance;
+            bestIsBelow = isBelow;
+            id = candidateStyle;
+          }
+        }
+      }
+      if (id > 0) styleByAddress[address] = id;
+    }
     let xml = decoder.decode(await zipInflate(entry));
-    const existingAddresses = new Set();
     xml = xml.replace(/<c\b[^>]*>/g, tag => {
       const address = xmlAttr(tag, "r");
       if (!address) return tag;
-      existingAddresses.add(address);
-      // 新增记录可能写入原本为空、但没有被 SheetJS 载入的单元格。
-      // 写入阶段会把模板样式放到 __ffxivStyleId，优先于原坐标样式表。
-      const id = sheet[address]?.__ffxivStyleId || originalMap[address];
+      const id = styleByAddress[address] || 0;
       const withoutStyle = tag.replace(/\s+s=["'][^"']*["']/g, "");
       return id ? withoutStyle.replace(/>$/, ` s="${id}">`) : withoutStyle;
     });
-
-    // SheetJS 不会输出没有值的单元格。按原始 XML 把这些带格式的空白格逐个补回。
-    const missingByRow = new Map();
-    for (const [address, id] of Object.entries(originalMap)) {
-      if (!id || existingAddresses.has(address)) continue;
-      const row = Number(address.match(/[0-9]+$/)?.[0] || 1);
-      if (!missingByRow.has(row)) missingByRow.set(row, []);
-      missingByRow.get(row).push({address, id, col:columnIndexFromAddress(address)});
-    }
-    // 即使该行没有带样式的单元格，也要保留原始行级格式/行高。
-    for (const rowNumber of Object.keys(meta.rowAttrs || {})) {
-      const n = Number(rowNumber); if (!missingByRow.has(n)) missingByRow.set(n, []);
-    }
-    for (const cells of missingByRow.values()) cells.sort((a,b)=>a.col-b.col);
-    if (missingByRow.size) {
-      const rowMap = new Map();
-      const sheetDataMatch = xml.match(/<sheetData([^>]*)>([\s\S]*?)<\/sheetData>/);
-      if (!sheetDataMatch) throw new Error(`工作表“${sheetName}”缺少 sheetData，无法安全恢复空白单元格样式。`);
-      const body = sheetDataMatch[2];
-      for (const match of body.matchAll(/<row\b[^>]*\br="(\d+)"[^>]*(?:\/>|>[\s\S]*?<\/row>)/g)) rowMap.set(Number(match[1]), match[0]);
-      for (const [rowNumber, cells] of missingByRow) {
-        let rowXml = rowMap.get(rowNumber) || `<row r="${rowNumber}"></row>`;
-        if (/\/>$/.test(rowXml)) rowXml = rowXml.replace(/\/>$/, "></row>");
-        for (const cell of cells) {
-          const cellXml = `<c r="${cell.address}" s="${cell.id}"/>`;
-          let inserted = false;
-          rowXml = rowXml.replace(/<c\b[^>]*\br="([A-Z]+[0-9]+)"[^>]*>/g, (tag, otherAddress) => {
-            if (inserted || columnIndexFromAddress(otherAddress) <= cell.col) return tag;
-            inserted = true; return `${cellXml}${tag}`;
-          });
-          if (!inserted) rowXml = rowXml.replace(/<\/row>$/, `${cellXml}</row>`);
-        }
-        // 恢复原始行级格式属性（例如整行字体、填充、边框及行高）。
-        const attrs = meta.rowAttrs?.[String(rowNumber)] || {};
-        if (Object.keys(attrs).length) {
-          rowXml = rowXml.replace(/^<row\b[^>]*>/, open => {
-            let result = open;
-            for (const [key,value] of Object.entries(attrs)) {
-              const re = new RegExp(`\\s${key}=["'][^"']*["']`);
-              result = re.test(result) ? result.replace(re, ` ${key}="${value}"`) : result.replace(/>$/, ` ${key}="${value}">`);
-            }
-            return result;
-          });
-        }
-        rowMap.set(rowNumber, rowXml);
-      }
-      const newBody = [...rowMap.entries()].sort((a,b)=>a[0]-b[0]).map(item=>item[1]).join("");
-      xml = xml.replace(/<sheetData([^>]*)>[\s\S]*?<\/sheetData>/, `<sheetData$1>${newBody}</sheetData>`);
-      const coords = Object.keys(originalMap).map(address=>XLSX.utils.decode_cell(address));
-      if (coords.length) {
-        const maxR=Math.max(...coords.map(c=>c.r)), maxC=Math.max(...coords.map(c=>c.c));
-        xml = xml.replace(/<dimension\b([^>]*)\bref="([^"]+)"([^>]*)\/>/, (whole,before,ref,after)=>{
-          const range=XLSX.utils.decode_range(ref); range.e.r=Math.max(range.e.r,maxR); range.e.c=Math.max(range.e.c,maxC);
-          return `<dimension${before}ref="${XLSX.utils.encode_range(range)}"${after}/>`;
-        });
-      }
-    }
-    // 列级样式会作用于整列的空白格，必须一并保留，不能只恢复单元格 s 索引。
-    if (meta.cols) {
-      if (/<cols\b[^>]*>[\s\S]*?<\/cols>/.test(xml)) xml=xml.replace(/<cols\b[^>]*>[\s\S]*?<\/cols>/,meta.cols);
-      else if (/<sheetData\b/.test(xml)) xml=xml.replace(/<sheetData\b/, `${meta.cols}<sheetData`);
-    }
-    if (meta.sheetFormatPr && !/<sheetFormatPr\b/.test(xml)) {
-      if (/<cols\b/.test(xml)) xml=xml.replace(/<cols\b/, `${meta.sheetFormatPr}<cols`);
-      else if (/<sheetData\b/.test(xml)) xml=xml.replace(/<sheetData\b/, `${meta.sheetFormatPr}<sheetData`);
-    }
     entry.replacementBytes = encoder.encode(xml);
   }
-  const styleEntry = outputEntries.get("xl/styles.xml");
+  // 样式索引必须与原始 styles.xml 成套保留，不能混用 SheetJS 重建的索引表。
+  const styleEntry = outputEntries.get(outputPaths.stylesPath);
   if (styleEntry) styleEntry.replacementBytes = styleSnapshot.styleBytes;
-  else outputEntries.set("xl/styles.xml", {name:"xl/styles.xml",nameBytes:encoder.encode("xl/styles.xml"),flags:0,method:8,time:0,date:0,crc:0,compressedSize:0,size:0,compressed:new Uint8Array(0),replacementBytes:styleSnapshot.styleBytes});
+  else outputEntries.set(outputPaths.stylesPath, {name:outputPaths.stylesPath,nameBytes:encoder.encode(outputPaths.stylesPath),flags:0,method:8,time:0,date:0,crc:0,compressedSize:0,size:0,compressed:new Uint8Array(0),replacementBytes:styleSnapshot.styleBytes});
   for (const theme of styleSnapshot.themeEntries) {
     const existing = outputEntries.get(theme.name);
     if (existing) existing.replacementBytes = theme.bytes;
@@ -470,6 +445,7 @@ async function restoreWorkbookCellStyles(outputBytes, styleSnapshot, workbook) {
   }
   return zipBuild(outputEntries);
 }
+
 function byteArraysEqual(left, right) {
   const a = new Uint8Array(left), b = new Uint8Array(right);
   if (a.length !== b.length) return false;
@@ -478,7 +454,7 @@ function byteArraysEqual(left, right) {
 }
 
 async function writeWorkbookBytes(output, sourceSnapshot, styleSnapshot, workbook) {
-  // 将原工作簿的样式表及单元格样式索引合并回 SheetJS 输出，避免整本重写时丢失自定义格式。
+  // 通过 workbook.xml.rels 定位实际工作表，并将原始样式表与对应样式索引成套恢复。
   output = await restoreWorkbookCellStyles(output, styleSnapshot, workbook);
   // 每次保存都重新从项目/data 目录取得句柄，不复用旧的 Excel 文件句柄。
   const targetHandle = await refreshWorkbookHandle();
@@ -503,7 +479,7 @@ async function writeWorkbookBytes(output, sourceSnapshot, styleSnapshot, workboo
     throw new Error(`强制写入后核验失败：data/${verifiedSnapshot.file.name} 的磁盘内容与待写入内容不一致。`);
   }
   try {
-    const checkWorkbook = XLSX.read(verifiedSnapshot.bytes, { type: "array", cellDates: true });
+    const checkWorkbook = XLSX.read(verifiedSnapshot.bytes, { type: "array", cellDates: true, cellStyles: true });
     const { rows } = getRecordSheet(checkWorkbook);
     if (!Array.isArray(rows)) throw new Error("Records 工作表无法读取。");
   } catch (error) {
@@ -596,7 +572,7 @@ async function loadSelectedWorkbook() {
     const snapshot = await readWorkbookSnapshot();
     selectedFileHandle = snapshot.handle;
     const file = snapshot.file;
-    const workbook = XLSX.read(snapshot.bytes, { type: "array", cellDates: true });
+    const workbook = XLSX.read(snapshot.bytes, { type: "array", cellDates: true, cellStyles: true });
     currentWorkbook = workbook;
     loadedWorkbookData = parseWorkbook(workbook);
     $("fileName").textContent = `Excel：${file.name}`;
@@ -700,37 +676,6 @@ function displayRecordDate(value) {
     if (match) { y=Number(match[1]); m=Number(match[2]); d=Number(match[3]); }
   }
   return y ? `${y}/${String(m).padStart(2,"0")}/${String(d).padStart(2,"0")}` : String(value || "");
-}
-
-// Records「日期」列按 Excel 单元格原始值读取，不依赖 sheet_to_json 的自动格式化。
-// Excel 日期本质上是序列号；1900/1904 日期系统由工作簿元数据决定。
-// SheetJS 在 cellDates=true 时通常会转换成 Date，但自定义日期格式未被识别时仍可能保留数字。
-function readRecordDateValue(workbook, sheet, rowIndex, columnIndex) {
-  const address = XLSX.utils.encode_cell({ r: rowIndex, c: columnIndex });
-  const cell = sheet[address];
-  if (!cell || cell.v === undefined || cell.v === null || cell.v === "") return "";
-
-  if (cell.v instanceof Date && !Number.isNaN(cell.v.getTime())) return displayRecordDate(cell.v);
-
-  if (typeof cell.v === "number" && Number.isFinite(cell.v)) {
-    const date1904 = Boolean(workbook?.Workbook?.WBProps?.date1904);
-    const parsed = XLSX.SSF.parse_date_code(cell.v, { date1904 });
-    if (parsed && parsed.y > 0 && parsed.m > 0 && parsed.d > 0) {
-      return `${parsed.y}/${String(parsed.m).padStart(2, "0")}/${String(parsed.d).padStart(2, "0")}`;
-    }
-  }
-
-  for (const candidate of [cell.v, cell.w]) {
-    const text = String(candidate ?? "").trim();
-    const match = text.match(/^(\d{4})\s*[年./-]\s*(\d{1,2})\s*[月./-]\s*(\d{1,2})\s*日?/);
-    if (match) {
-      const date = validDate(Number(match[1]), Number(match[2]), Number(match[3]));
-      if (date) return formatDateText(date);
-    }
-    const parsed = parseDateInput(text);
-    if (parsed) return formatDateText(parsed);
-  }
-  return String(cell.v ?? "");
 }
 
 let viewerImages = [];
@@ -1080,7 +1025,7 @@ async function saveRecordEdit(record, editor) {
     const snapshot = await readWorkbookSnapshot();
     selectedFileHandle = snapshot.handle;
     const file = snapshot.file;
-    const workbook = XLSX.read(snapshot.bytes, {type:"array", cellDates:true});
+    const workbook = XLSX.read(snapshot.bytes, {type:"array", cellDates:true,cellStyles:true});
     const styleSnapshot = await captureWorkbookCellStyles(workbook, snapshot.bytes);
     const {sheet, indexes} = getRecordSheet(workbook);
     const recordsRange = XLSX.utils.decode_range(sheet["!ref"] || "A1:A1");
@@ -1096,7 +1041,7 @@ async function saveRecordEdit(record, editor) {
     const cellValue = column => {
       const cell = sheet[XLSX.utils.encode_cell({r:rowIndex, c:column})];
       if (!cell || cell.v == null) return "";
-      if (column === indexes["日期"]) return readRecordDateValue(workbook, sheet, rowIndex, column);
+      if (column === indexes["日期"]) return displayRecordDate(cell.v);
       return String(cell.v).trim();
     };
     const unchanged =
@@ -1151,7 +1096,7 @@ async function saveRecordEdit(record, editor) {
       if (rowsToAdd.length) writeRowsAfterLastData(targetImageSheet, rowsToAdd, [idCol, pathCol, orderCol], 0);
     }
     const backupName = await writeBackup(backupDir, file, snapshot.bytes);
-    const output = XLSX.write(workbook, {bookType:"xlsx", type:"array", cellDates:true});
+    const output = XLSX.write(workbook, {bookType:"xlsx", type:"array", cellDates:true,cellStyles:true});
     await writeWorkbookBytes(output, snapshot, styleSnapshot, workbook);
     await recordTableModification();
     for (const path of removedImagePaths) { try { await removeProjectFile(path); } catch (cleanupError) { console.warn("图片文件清理失败：", cleanupError); } }
@@ -1177,7 +1122,7 @@ async function deleteRecord(record) {
     const snapshot = await readWorkbookSnapshot();
     selectedFileHandle = snapshot.handle;
     const file = snapshot.file;
-    const workbook = XLSX.read(snapshot.bytes, {type:"array", cellDates:true});
+    const workbook = XLSX.read(snapshot.bytes, {type:"array", cellDates:true,cellStyles:true});
     const styleSnapshot = await captureWorkbookCellStyles(workbook, snapshot.bytes);
     const {sheet, indexes} = getRecordSheet(workbook);
     const range = XLSX.utils.decode_range(sheet["!ref"] || "A1:A1");
@@ -1241,7 +1186,7 @@ async function deleteRecord(record) {
     }
 
     await writeBackup(backupDir, file, snapshot.bytes);
-    const output = XLSX.write(workbook, {bookType:"xlsx", type:"array", cellDates:true});
+    const output = XLSX.write(workbook, {bookType:"xlsx", type:"array", cellDates:true,cellStyles:true});
     await writeWorkbookBytes(output, snapshot, styleSnapshot, workbook);
     await recordTableModification();
 
@@ -1273,7 +1218,7 @@ async function renderRecordHistory(workbook) {
   // 普通筛选、排序和视图切换直接使用内存记录，避免反复解析整本工作簿。
   try {
     if (historyWorkbookCache !== workbook) {
-      const { rows, indexes, sheet } = getRecordSheet(workbook);
+      const { rows, indexes } = getRecordSheet(workbook);
       const imageRowsById = new Map();
       const imageSheet = workbook.Sheets["Images"];
       if (imageSheet) {
@@ -1297,7 +1242,7 @@ async function renderRecordHistory(workbook) {
         return {
           // Excel 首行是表头，因此 rows 中的偏移 + 1 就是工作表零基行号。
           recordRow: rowOffset + 1,
-          count: row[indexes["次数"]], date: readRecordDateValue(workbook, sheet, rowOffset + 1, indexes["日期"]), job: roleOnly ? "" : jobName,
+          count: row[indexes["次数"]], date: row[indexes["日期"]], job: roleOnly ? "" : jobName,
           role: roleOnly || jobInfo.role || "", roleOnly: Boolean(roleOnly),
           duty: dutyName, level: dutyInfo.level ?? "", type: dutyInfo.type || "", comment: row[indexes["感言"]],
           images: (imageRowsById.get(String(row[indexes["次数"]])) || []).sort((a,b) => a.order-b.order)
@@ -2666,29 +2611,6 @@ function compactDataRows(sheet, dataColumns, headerRow = 0) {
   });
   return { count: savedRows.length, lastRow: headerRow + savedRows.length };
 }
-// 给新记录明确继承 Records 工作表的单元格样式。
-// 优先使用目标空白格原有样式；目标格没有独立样式时，按列向上寻找最近的样式模板。
-// 这样即使新增操作替换了原本的空白单元格对象，也不会丢掉该格的格式。
-function applyNewRecordRowStyles(sheet, rowIndexes, indexes, styleSnapshot) {
-  const styleMap = styleSnapshot?.maps?.Records || {};
-  const columns = [...new Set(Object.values(indexes).filter(Number.isInteger))];
-  for (const rowIndex of rowIndexes) {
-    for (const column of columns) {
-      const address = XLSX.utils.encode_cell({r:rowIndex,c:column});
-      const cell = sheet[address];
-      if (!cell) continue;
-      let styleId = styleMap[address];
-      if (!styleId) {
-        for (let row = rowIndex - 1; row >= 1; row--) {
-          const candidate = styleMap[XLSX.utils.encode_cell({r:row,c:column})];
-          if (candidate) { styleId = candidate; break; }
-        }
-      }
-      if (styleId) cell.__ffxivStyleId = styleId;
-    }
-  }
-}
-
 function writeRowsAfterLastData(sheet, rowsToWrite, dataColumns, headerRow = 0) {
   if (!rowsToWrite.length) return [];
   // 同时修复旧版本已写到远端行的记录，再计算真正的新增位置。
@@ -2939,7 +2861,7 @@ async function saveRecord(options = {}) {
     const snapshot = await readWorkbookSnapshot();
     selectedFileHandle = snapshot.handle;
     const currentFile = snapshot.file;
-    const workbook = XLSX.read(snapshot.bytes,{type:"array",cellDates:true});
+    const workbook = XLSX.read(snapshot.bytes,{type:"array",cellDates:true,cellStyles:true});
     const styleSnapshot = await captureWorkbookCellStyles(workbook, snapshot.bytes);
     const {sheet:recordsSheet,indexes} = getRecordSheet(workbook);
     const nextCount = getNextRecordCount(workbook);
@@ -2965,14 +2887,12 @@ async function saveRecord(options = {}) {
     }
 
     let shiftedImagePathsToDelete = [];
-    let newRecordRowIndexes;
     if (insertAtCount !== null) {
-      newRecordRowIndexes = insertRecordRows(recordsSheet, indexes, startCount, newRows);
+      insertRecordRows(recordsSheet, indexes, startCount, newRows);
       shiftedImagePathsToDelete = await shiftImageRecordIds(workbook, startCount, quantity, createdImageNames);
     } else {
-      newRecordRowIndexes = writeRowsAfterLastData(recordsSheet, newRows, Object.values(indexes), 0);
+      writeRowsAfterLastData(recordsSheet, newRows, Object.values(indexes), 0);
     }
-    applyNewRecordRowStyles(recordsSheet, newRecordRowIndexes, indexes, styleSnapshot);
     if (date) {
       const {rows} = getRecordSheet(workbook);
       for (let i=1; i<rows.length; i++) {
@@ -3006,7 +2926,7 @@ async function saveRecord(options = {}) {
       writeRowsAfterLastData(imagesSheet,imageRows,imageColumns,0);
     }
 
-    const output = XLSX.write(workbook,{bookType:"xlsx",type:"array",cellDates:true});
+    const output = XLSX.write(workbook,{bookType:"xlsx",type:"array",cellDates:true,cellStyles:true});
     await writeWorkbookBytes(output,snapshot,styleSnapshot,workbook);
     writeCompleted = true;
     for (const path of shiftedImagePathsToDelete) { try { await removeProjectFile(path); } catch (cleanupError) { console.warn("顺延图片旧文件清理失败：", path, cleanupError); } }
@@ -3068,7 +2988,6 @@ function insertRecordRows(sheet, indexes, startCount, rowsToInsert) {
   });
   range.e.r = endRow + rowsToInsert.length;
   sheet["!ref"] = XLSX.utils.encode_range(range);
-  return Array.from({length:rowsToInsert.length}, (_,offset) => insertRow + offset);
 }
 
 async function shiftImageRecordIds(workbook, startCount, amount, createdImageNames) {
