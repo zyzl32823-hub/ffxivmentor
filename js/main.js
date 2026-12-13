@@ -1744,7 +1744,7 @@ function renderActivityPie(records, date) {
       <div class="activity-day-pie-wrap">
         <svg viewBox="0 0 120 120" class="activity-pie" role="img" aria-label="${dateToISO(date)} 共${total}次">
           ${slices}
-          <g class="activity-pie-center-hit" style="outline:none;-webkit-tap-highlight-color:transparent" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" role="button" tabindex="0" aria-label="仅筛选${dateToISO(date)}当日记录">
+          <g class="activity-pie-center-hit" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" role="button" tabindex="0" aria-label="仅筛选${dateToISO(date)}当日记录">
             <circle class="activity-pie-center" cx="60" cy="60" r="${innerRadius - 1}" />
             <text x="60" y="57" text-anchor="middle" class="activity-pie-total">${total}</text>
             <text x="60" y="70" text-anchor="middle" class="activity-pie-unit">次</text>
@@ -2285,6 +2285,11 @@ function commentPlainText(editor) {
     if (node.nodeType === Node.TEXT_NODE) { output += node.nodeValue || ""; return; }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     if (node.matches("img.inline-sticker")) { output += `{${node.dataset.stickerCode || "sticker"}}`; return; }
+    if (node.matches(".xiv-hollow-number[data-code]")) {
+      const code = Number.parseInt(node.dataset.code, 16);
+      output += Number.isFinite(code) ? String.fromCharCode(code) : "";
+      return;
+    }
     if (node.tagName === "BR") { output += "\n"; return; }
     for (const child of node.childNodes) walk(child);
     if (["DIV","P"].includes(node.tagName) && node.nextSibling) output += "\n";
@@ -2292,11 +2297,52 @@ function commentPlainText(editor) {
   for (const child of editor.childNodes) walk(child);
   return output.replace(/\u00a0/g, " ").replace(/\u200B/g, "").trim();
 }
+function createHollowNumberIcon(character) {
+  const code = character.charCodeAt(0).toString(16).toUpperCase();
+  const icon = document.createElement("span");
+  icon.className = "xiv-hollow-number";
+  icon.dataset.code = code;
+  icon.setAttribute("role", "img");
+  icon.setAttribute("aria-label", String(parseInt(code, 16) - 0xE0));
+  icon.setAttribute("contenteditable", "false");
+  return icon;
+}
 function appendCommentText(editor, value) {
   const parts = String(value || "").split("\n");
   parts.forEach((part, index) => {
-    if (part) editor.append(document.createTextNode(part));
+    const pattern = /[\uE0E0-\uE0E9]/g;
+    let last = 0, match;
+    while ((match = pattern.exec(part))) {
+      if (match.index > last) editor.append(document.createTextNode(part.slice(last, match.index)));
+      editor.append(createHollowNumberIcon(match[0]));
+      last = pattern.lastIndex;
+    }
+    if (last < part.length) editor.append(document.createTextNode(part.slice(last)));
     if (index < parts.length - 1) editor.append(document.createElement("br"));
+  });
+}
+function decorateHollowNumbersInEditor(editor) {
+  if (!editor) return;
+  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node.parentElement?.closest(".inline-sticker, .xiv-hollow-number")) continue;
+    if (/[\uE0E0-\uE0E9]/.test(node.nodeValue || "")) nodes.push(node);
+  }
+  nodes.forEach(node => {
+    if (!node.parentNode) return;
+    const value = node.nodeValue || "";
+    const fragment = document.createDocumentFragment();
+    const pattern = /[\uE0E0-\uE0E9]/g;
+    let last = 0, match;
+    while ((match = pattern.exec(value))) {
+      if (match.index > last) fragment.append(document.createTextNode(value.slice(last, match.index)));
+      fragment.append(createHollowNumberIcon(match[0]));
+      last = pattern.lastIndex;
+    }
+    if (last < value.length) fragment.append(document.createTextNode(value.slice(last)));
+    node.replaceWith(fragment);
   });
 }
 function setCommentContent(editor, value) {
@@ -2604,6 +2650,8 @@ async function openStickerPicker(editor, trigger) {
   stickerPicker.style.top = `${top}px`;
 }
 function bindStickerEditor(editor) {
+  // 输入的 FF14 特殊符号即时转换为 SVG 图标；序列化时由 commentPlainText 还原原字符。
+  editor.addEventListener("input", () => decorateHollowNumbersInEditor(editor));
   editor.addEventListener("keydown", event => {
     if (event.isComposing || (event.key !== " " && event.key !== "Enter")) return;
     const selection = window.getSelection();
