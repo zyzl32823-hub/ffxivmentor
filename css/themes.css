@@ -1600,34 +1600,10 @@
 }
 
 
-/* 项目 Wiki 入口：仅在主题层定义配色，组件尺寸与布局由 style.css 管理。 */
-:root[data-theme="dark"] .wiki-link {
-  color: var(--gold);
-  background: rgba(198,170,117,.08);
-  border-color: var(--line);
-}
-:root[data-theme="dark"] .wiki-link:hover {
-  color: var(--gold-bright);
-  background: rgba(198,170,117,.16);
-  border-color: var(--gold-dark);
-}
-:root[data-theme="light"] .wiki-link {
-  color: #6f5128;
-  background: rgba(255,248,233,.38);
-  border-color: rgba(107,83,55,.45);
-}
-:root[data-theme="light"] .wiki-link:hover {
-  color: #4a3d32;
-  background: rgba(255,248,233,.72);
-  border-color: #8b6735;
-}
-:root[data-theme="white"] .wiki-link {
-  color: #78632e;
-  background: rgba(255,255,255,.62);
-  border-color: rgba(160,160,160,.65);
-}
-:root[data-theme="white"] .wiki-link:hover {
-  color: #5b4b24;
-  background: rgba(255,255,255,.94);
-  border-color: #a8872c;
-}
+/* 项目 Wiki 入口：主题层仅负责文字颜色。 */
+:root[data-theme="dark"] .wiki-link { color: #b9a47a; }
+:root[data-theme="dark"] .wiki-link:hover { color: var(--gold-bright); }
+:root[data-theme="light"] .wiki-link { color: #80633b; }
+:root[data-theme="light"] .wiki-link:hover { color: #4a3d32; }
+:root[data-theme="white"] .wiki-link { color: #88733e; }
+:root[data-theme="white"] .wiki-link:hover { color: #5b4b24; }

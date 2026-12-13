@@ -56,6 +56,7 @@ button:disabled {
   cursor: not-allowed;
 }
 .page {
+  position: relative;
   width: min(calc(100% - 40px), 1440px);
   max-width: 1440px;
   margin: 28px auto 24px;
@@ -2360,30 +2361,22 @@ tr.record-jump-highlight > td {
   flex: 0 0 auto;
 }
 .wiki-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 38px;
-  margin-top: 2px;
-  padding: 0 11px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 1;
+  position: absolute;
+  top: -19px;
+  right: 2px;
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.2;
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color .16s ease, color .16s ease, border-color .16s ease, transform .16s ease;
+  opacity: .78;
+  transition: color .16s ease, opacity .16s ease;
 }
-.wiki-link svg {
-  display: block;
-  width: 17px;
-  height: 17px;
-  flex: 0 0 auto;
-}
-.wiki-link:active {
-  transform: translateY(1px);
+.wiki-link:hover {
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .wiki-link:focus-visible {
   outline: 2px solid var(--gold-dark);
@@ -2543,11 +2536,6 @@ tr.record-jump-highlight > td {
   .page-heading-tools {
     align-self: flex-start;
     gap: 6px;
-  }
-  .wiki-link {
-    min-height: 36px;
-    padding-inline: 9px;
-    font-size: 12px;
   }
   .theme-menu-wrap {
     align-self: flex-end;
