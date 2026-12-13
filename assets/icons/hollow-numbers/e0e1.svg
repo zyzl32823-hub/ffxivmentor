@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-label="Hollow boxed number 1">
+  <g fill="none" stroke="#fff" stroke-width="1.65">
+    <rect x="1.35" y="1.35" width="21.3" height="21.3" rx="3.1" ry="3.1"/>
+  </g>
+  <path d="M240 266H580V1231L231 1159V1421L578 1493H944V266H1284V0H240Z" transform="translate(4.8969 19.0000) scale(0.009377 -0.009377)" fill="#fff"/>
+</svg>

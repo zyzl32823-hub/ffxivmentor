@@ -1,0 +1,28 @@
+/* FF14 U+E0E0–U+E0E9：用 SVG Mask 替换空心方框数字，颜色继承所在文字。 */
+.xiv-hollow-number {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1;
+  vertical-align: -0.12em;
+  flex: 0 0 auto;
+  background-color: currentColor;
+  -webkit-mask-image: var(--xiv-hollow-number-mask);
+  mask-image: var(--xiv-hollow-number-mask);
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}
+.xiv-hollow-number[data-code="E0E0"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e0.svg"); }
+.xiv-hollow-number[data-code="E0E1"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e1.svg"); }
+.xiv-hollow-number[data-code="E0E2"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e2.svg"); }
+.xiv-hollow-number[data-code="E0E3"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e3.svg"); }
+.xiv-hollow-number[data-code="E0E4"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e4.svg"); }
+.xiv-hollow-number[data-code="E0E5"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e5.svg"); }
+.xiv-hollow-number[data-code="E0E6"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e6.svg"); }
+.xiv-hollow-number[data-code="E0E7"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e7.svg"); }
+.xiv-hollow-number[data-code="E0E8"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e8.svg"); }
+.xiv-hollow-number[data-code="E0E9"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e9.svg"); }
