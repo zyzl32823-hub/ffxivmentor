@@ -12,10 +12,41 @@
   <script defer src="js/excel.js"></script>
   <script defer src="js/main.js"></script>
   <script defer src="js/hollow-number-icons.js"></script>
+
+  <style>
+    /* 项目 Wiki 入口：位于页面最外层框架的外侧右上方。 */
+    .project-wiki-link-wrap {
+      width: min(calc(100% - 40px), 2600px);
+      margin: 12px auto -12px;
+      display: flex;
+      justify-content: flex-end;
+      position: relative;
+      z-index: 2;
+    }
+    .project-wiki-link {
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.5;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-thickness: 1px;
+    }
+    :root[data-theme="dark"] .project-wiki-link { color: #ffd36a; }
+    :root[data-theme="light"] .project-wiki-link { color: #8a3d00; }
+    :root[data-theme="white"] .project-wiki-link { color: #b3261e; }
+    @media (max-width: 720px) {
+      .project-wiki-link-wrap { width: calc(100% - 28px); }
+    }
+    @media (max-width: 520px) {
+      .project-wiki-link-wrap { width: calc(100% - 20px); }
+      .project-wiki-link { font-size: 15px; }
+    }
+  </style>
 </head>
 <body>
+  <div class="project-wiki-link-wrap"><a class="project-wiki-link" href="https://github.com/zyzl32823-hub/ffxivmentor/wiki" target="_blank" rel="noopener noreferrer">遇到了问题？请查看项目wiki↗</a></div>
   <main class="page">
-    <div class="page-heading"><div><h1>个人导随记录</h1><p class="intro">欢迎您，战斗指导者</p></div><div class="theme-menu-wrap" style="display:flex;align-items:center;gap:8px;"><a class="theme-menu-button" href="https://github.com/zyzl32823-hub/ffxivmentor/wiki" target="_blank" rel="noopener noreferrer" aria-label="项目 Wiki" title="项目 Wiki" style="text-decoration:none;font-size:12px;">Wiki</a>
+    <div class="page-heading"><div><h1>个人导随记录</h1><p class="intro">欢迎您，战斗指导者</p></div><div class="theme-menu-wrap">
       <button id="themeMenuButton" class="theme-menu-button" type="button" aria-label="切换主题" aria-haspopup="true" aria-expanded="false" title="切换主题"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.1a2.2 2.2 0 0 0 1.4-3.9 1.5 1.5 0 0 1 1-2.6H17a4 4 0 0 0 4-4c0-4.1-4-7.5-9-7.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7.5" cy="10" r="1" fill="currentColor"/><circle cx="10" cy="6.8" r="1" fill="currentColor"/><circle cx="15" cy="7.2" r="1" fill="currentColor"/><circle cx="17.3" cy="10.5" r="1" fill="currentColor"/></svg></button>
       <div id="themeMenu" class="theme-menu" hidden role="group" aria-label="网页主题"><button type="button" data-theme-choice="dark">深色</button><button type="button" data-theme-choice="light">浅色</button><button type="button" data-theme-choice="white">透明白</button></div>
     </div></div>
@@ -174,8 +205,7 @@
         <div id="rouletteRates" class="roulette-rate-grid"></div>
       </section>
     </section>
-    
-  </main>
+    </main>
 
 
   <div id="stickerPicker" class="sticker-picker" hidden role="dialog" aria-label="选择表情包">
