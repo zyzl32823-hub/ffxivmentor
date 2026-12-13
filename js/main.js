@@ -1906,10 +1906,11 @@ async function jumpToActivityRange(from,to,role=""){
   ["filterRole","filterJob","filterDutyType","filterImagePresence","filterKeyword"].forEach(id=>{const field=$(id);if(field)field.value="";});
   const roleFilter=$("filterRole");
   if(roleFilter){
-    if(role && ![...roleFilter.options].some(option=>option.value===role)){
-      const option=document.createElement("option");option.value=role;option.textContent=role;roleFilter.appendChild(option);
+    const selectedRole = String(role || "").trim();
+    if(selectedRole && ![...roleFilter.options].some(option=>option.value===selectedRole)){
+      const option=document.createElement("option");option.value=selectedRole;option.textContent=selectedRole;roleFilter.appendChild(option);
     }
-    roleFilter.value=role;
+    roleFilter.value=selectedRole;
   }
   $("filterDateFrom").value=formatDateText(a);$("filterDateTo").value=formatDateText(b);setContentTab("records");
   if(!currentWorkbook)return;
@@ -1928,17 +1929,35 @@ $("dailyTrendChart")?.addEventListener("click", event => {
   jumpToActivityRecord(dutyEntry.dataset.recordRow);
 }, true);
 
-// 图表内容会被 innerHTML 动态替换；在稳定的图表宿主上用捕获阶段委托，
-// 并从 composedPath 中寻找 SVG 命中元素，避免点击 path/text 子节点时漏掉祖先。
-$("dailyTrendChart")?.addEventListener("click", event => {
+// 在 document 捕获阶段统一接管统计图点击。图表会被 innerHTML 重绘，
+// 不把监听器绑在会被替换的 SVG/图表节点上，避免动态渲染后点击失效。
+function handleActivityChartFilterEvent(event) {
   const path = typeof event.composedPath === "function" ? event.composedPath() : [event.target];
-  const chartMark = path.find(node => node instanceof Element && node.matches(
-    ".activity-pie-slice[data-role], .activity-pie-center-hit, .activity-bar-group[data-role]"
-  ));
+  let chartMark = null;
+  for (const node of path) {
+    if (node && node.nodeType === 1 && typeof node.matches === "function" &&
+        node.matches(".activity-pie-slice[data-role], .activity-pie-center-hit, .activity-bar-group[data-role]")) {
+      chartMark = node;
+      break;
+    }
+  }
   if (!chartMark) return;
   event.preventDefault();
-  event.stopPropagation();
-  void jumpToActivityRange(chartMark.dataset.from, chartMark.dataset.to, chartMark.dataset.role || "");
+  event.stopImmediatePropagation();
+  const from = chartMark.getAttribute("data-from");
+  const to = chartMark.getAttribute("data-to");
+  const role = chartMark.classList.contains("activity-pie-center-hit") ? "" : (chartMark.getAttribute("data-role") || "");
+  jumpToActivityRange(from, to, role).catch(error => console.error("统计图筛选失败：", error));
+}
+document.addEventListener("click", handleActivityChartFilterEvent, true);
+document.addEventListener("keydown", event => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const target = event.target;
+  if (!target || target.nodeType !== 1 || !target.matches(".activity-pie-center-hit")) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  jumpToActivityRange(target.getAttribute("data-from"), target.getAttribute("data-to"), "")
+    .catch(error => console.error("统计图筛选失败：", error));
 }, true);
 
 $("historySection")?.addEventListener("click",event=>{
