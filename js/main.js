@@ -2297,53 +2297,11 @@ function commentPlainText(editor) {
   for (const child of editor.childNodes) walk(child);
   return output.replace(/\u00a0/g, " ").replace(/\u200B/g, "").trim();
 }
-function createHollowNumberIcon(character) {
-  const code = character.charCodeAt(0).toString(16).toUpperCase();
-  const icon = document.createElement("span");
-  icon.className = "xiv-hollow-number";
-  icon.dataset.code = code;
-  icon.setAttribute("role", "img");
-  icon.setAttribute("aria-label", String(parseInt(code, 16) - 0xE0));
-  // 保留真实字符，让浏览器按普通文本处理选择与复制；SVG 只负责视觉呈现。
-  icon.textContent = character;
-  return icon;
-}
 function appendCommentText(editor, value) {
   const parts = String(value || "").split("\n");
   parts.forEach((part, index) => {
-    const pattern = /[\uE0E0-\uE0E9]/g;
-    let last = 0, match;
-    while ((match = pattern.exec(part))) {
-      if (match.index > last) editor.append(document.createTextNode(part.slice(last, match.index)));
-      editor.append(createHollowNumberIcon(match[0]));
-      last = pattern.lastIndex;
-    }
-    if (last < part.length) editor.append(document.createTextNode(part.slice(last)));
+    if (part) editor.append(document.createTextNode(part));
     if (index < parts.length - 1) editor.append(document.createElement("br"));
-  });
-}
-function decorateHollowNumbersInEditor(editor) {
-  if (!editor) return;
-  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
-  const nodes = [];
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    if (node.parentElement?.closest(".inline-sticker, .xiv-hollow-number")) continue;
-    if (/[\uE0E0-\uE0E9]/.test(node.nodeValue || "")) nodes.push(node);
-  }
-  nodes.forEach(node => {
-    if (!node.parentNode) return;
-    const value = node.nodeValue || "";
-    const fragment = document.createDocumentFragment();
-    const pattern = /[\uE0E0-\uE0E9]/g;
-    let last = 0, match;
-    while ((match = pattern.exec(value))) {
-      if (match.index > last) fragment.append(document.createTextNode(value.slice(last, match.index)));
-      fragment.append(createHollowNumberIcon(match[0]));
-      last = pattern.lastIndex;
-    }
-    if (last < value.length) fragment.append(document.createTextNode(value.slice(last)));
-    node.replaceWith(fragment);
   });
 }
 function setCommentContent(editor, value) {
@@ -2651,33 +2609,9 @@ async function openStickerPicker(editor, trigger) {
   stickerPicker.style.top = `${top}px`;
 }
 function bindStickerEditor(editor) {
-  // 输入的 FF14 特殊符号即时转换为 SVG 图标；序列化时由 commentPlainText 还原原字符。
-  editor.addEventListener("input", () => decorateHollowNumbersInEditor(editor));
-  // 图标本身允许参与原生文本选区，避免不可编辑节点导致复制后选区/焦点异常。
-  editor.addEventListener("beforeinput", event => {
-    const selection = window.getSelection();
-    if (!selection?.rangeCount || !selection.isCollapsed) return;
-    const node = selection.getRangeAt(0).startContainer;
-    const icon = node.nodeType === Node.ELEMENT_NODE
-      ? node.closest?.(".xiv-hollow-number")
-      : node.parentElement?.closest(".xiv-hollow-number");
-    if (!icon || !editor.contains(icon)) return;
-    const range = document.createRange();
-    range.setStartAfter(icon);
-    range.collapse(true);
-    selection.removeAllRanges();
-    selection.addRange(range);
-  });
-  const refreshSelectedIcons = () => {
-    const selection = window.getSelection();
-    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
-    editor.querySelectorAll(".xiv-hollow-number.is-selected").forEach(icon => icon.classList.remove("is-selected"));
-    if (!range || range.collapsed || (!editor.contains(range.startContainer) && !editor.contains(range.endContainer))) return;
-    editor.querySelectorAll(".xiv-hollow-number").forEach(icon => {
-      try { if (range.intersectsNode(icon)) icon.classList.add("is-selected"); } catch (_) {}
-    });
-  };
-  document.addEventListener("selectionchange", refreshSelectedIcons);
+  // 特殊字符始终保留为原生文本节点；专用字体负责绘制图标，选择和复制不经过 DOM 包装节点。
+  const existingFontStack = getComputedStyle(editor).fontFamily;
+  editor.style.fontFamily = `"FF14HollowNumbers", ${existingFontStack}`;
   editor.addEventListener("keydown", event => {
     if (event.isComposing || (event.key !== " " && event.key !== "Enter")) return;
     const selection = window.getSelection();

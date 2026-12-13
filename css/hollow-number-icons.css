@@ -3,17 +3,9 @@
   display: inline-block;
   width: 1em;
   height: 1em;
-  min-width: 1em;
-  line-height: 1em;
-  font: inherit;
-  font-size: 1em;
+  line-height: 1;
   vertical-align: -0.12em;
   flex: 0 0 auto;
-  /* 图标内部保留真实字符，按普通文本参与选择与复制。 */
-  user-select: text;
-  -webkit-user-select: text;
-  cursor: text;
-  -webkit-text-fill-color: transparent;
   background-color: currentColor;
   -webkit-mask-image: var(--xiv-hollow-number-mask);
   mask-image: var(--xiv-hollow-number-mask);
@@ -35,7 +27,12 @@
 .xiv-hollow-number[data-code="E0E8"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e8.svg"); }
 .xiv-hollow-number[data-code="E0E9"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e9.svg"); }
 
-/* 原生文本选区经过图标时，让图标颜色同步切换为系统选中文字颜色。 */
-.xiv-hollow-number.is-selected {
-  background-color: HighlightText;
+
+/* 感言编辑器使用专用字形字体：字符本身仍是原生文本，选区颜色由浏览器正常处理。 */
+@font-face {
+  font-family: "FF14HollowNumbers";
+  src: url("../assets/fonts/hollow-numbers.ttf") format("truetype");
+  font-style: normal;
+  font-weight: normal;
+  font-display: block;
 }
