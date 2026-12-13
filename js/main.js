@@ -2304,6 +2304,9 @@ function createHollowNumberIcon(character) {
   icon.dataset.code = code;
   icon.setAttribute("role", "img");
   icon.setAttribute("aria-label", String(parseInt(code, 16) - 0xE0));
+  // 保留真实的私用区字符作为可选择文本；SVG 只负责视觉呈现。
+  // contenteditable=false 让图标仍作为整体编辑，避免光标进入图标内部。
+  icon.textContent = character;
   icon.setAttribute("contenteditable", "false");
   return icon;
 }

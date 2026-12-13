@@ -6,6 +6,11 @@
   line-height: 1;
   vertical-align: -0.12em;
   flex: 0 0 auto;
+  /* 图标内部保留真实字符，让它能参与文本选择与复制。 */
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+  -webkit-text-fill-color: transparent;
   background-color: currentColor;
   -webkit-mask-image: var(--xiv-hollow-number-mask);
   mask-image: var(--xiv-hollow-number-mask);
