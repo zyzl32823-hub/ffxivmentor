@@ -1744,7 +1744,7 @@ function renderActivityPie(records, date) {
       <div class="activity-day-pie-wrap">
         <svg viewBox="0 0 120 120" class="activity-pie" role="img" aria-label="${dateToISO(date)} 共${total}次">
           ${slices}
-          <g class="activity-pie-center-hit" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" role="button" tabindex="0" aria-label="仅筛选${dateToISO(date)}当日记录">
+          <g class="activity-pie-center-hit" style="outline:none;-webkit-tap-highlight-color:transparent" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" role="button" tabindex="0" aria-label="仅筛选${dateToISO(date)}当日记录">
             <circle class="activity-pie-center" cx="60" cy="60" r="${innerRadius - 1}" />
             <text x="60" y="57" text-anchor="middle" class="activity-pie-total">${total}</text>
             <text x="60" y="70" text-anchor="middle" class="activity-pie-unit">次</text>
