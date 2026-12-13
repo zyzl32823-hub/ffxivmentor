@@ -308,123 +308,153 @@ async function zipBuild(entries) {
   result.set(end, pos); return result;
 }
 function xmlAttr(tag, name) { const match = tag.match(new RegExp(`(?:^|\\s)${name}=["']([^"']*)["']`)); return match ? match[1] : null; }
+function normalizeZipPath(path) {
+  const parts = [];
+  for (const part of path.replace(/^\/+/, "").split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") parts.pop(); else parts.push(part);
+  }
+  return parts.join("/");
+}
+async function resolveWorkbookSheetPaths(entries, workbook) {
+  const decoder = new TextDecoder();
+  const workbookEntry = entries.get("xl/workbook.xml");
+  const relsEntry = entries.get("xl/_rels/workbook.xml.rels");
+  if (!workbookEntry || !relsEntry) throw new Error("无法定位 Excel 工作表关系，已停止保存以避免破坏样式。");
+  const workbookXml = decoder.decode(await zipInflate(workbookEntry));
+  const relsXml = decoder.decode(await zipInflate(relsEntry));
+  const targets = new Map();
+  for (const match of relsXml.matchAll(/<Relationship\b[^>]*>/g)) {
+    const tag = match[0], id = xmlAttr(tag, "Id"), target = xmlAttr(tag, "Target");
+    if (id && target) targets.set(id, normalizeZipPath(target.startsWith("/") ? target : `xl/${target}`));
+  }
+  const result = new Map();
+  for (const match of workbookXml.matchAll(/<sheet\b[^>]*>/g)) {
+    const tag = match[0], name = xmlAttr(tag, "name"), relId = xmlAttr(tag, "r:id");
+    const path = targets.get(relId);
+    if (name && path) result.set(name, path);
+  }
+  for (const name of workbook.SheetNames) if (!result.has(name)) throw new Error(`无法解析工作表“${name}”对应的 XLSX XML。`);
+  return result;
+}
 async function captureWorkbookCellStyles(workbook, originalBytes) {
-  const entries = zipParse(originalBytes), decoder = new TextDecoder(), maps = {};
-  for (let i = 0; i < workbook.SheetNames.length; i++) {
-    const sheetName = workbook.SheetNames[i], path = `xl/worksheets/sheet${i + 1}.xml`, entry = entries.get(path);
-    if (!entry) continue;
+  const entries = zipParse(originalBytes), decoder = new TextDecoder(), maps = {}, sheetMeta = {};
+  const paths = await resolveWorkbookSheetPaths(entries, workbook);
+  for (const sheetName of workbook.SheetNames) {
+    const path = paths.get(sheetName), entry = entries.get(path);
+    if (!entry) throw new Error(`原始 Excel 缺少工作表 XML：${sheetName}`);
     const xml = decoder.decode(await zipInflate(entry)), map = maps[sheetName] = {};
     for (const match of xml.matchAll(/<c\b[^>]*>/g)) {
-      const address = xmlAttr(match[0], "r"), style = xmlAttr(match[0], "s");
+      const tag = match[0], address = xmlAttr(tag, "r"), style = xmlAttr(tag, "s");
       if (!address || style == null || Number(style) === 0) continue;
-      const id = Number(style); map[address] = id;
-      const cell = workbook.Sheets[sheetName]?.[address]; if (cell) cell.__ffxivStyleId = id;
+      map[address] = Number(style);
+      const cell = workbook.Sheets[sheetName]?.[address];
+      if (cell) cell.__ffxivStyleId = Number(style);
     }
+    const cols = xml.match(/<cols\b[^>]*>[\s\S]*?<\/cols>/)?.[0] || "";
+    const sheetFormatPr = xml.match(/<sheetFormatPr\b[^>]*\/>/)?.[0] || "";
+    const rowAttrs = {};
+    for (const match of xml.matchAll(/<row\b[^>]*>/g)) {
+      const tag = match[0], row = xmlAttr(tag, "r");
+      if (!row) continue;
+      const attrs = {};
+      for (const key of ["s", "customFormat", "ht", "customHeight", "hidden", "outlineLevel", "collapsed", "thickTop", "thickBot", "ph"]) {
+        const value = xmlAttr(tag, key); if (value != null) attrs[key] = value;
+      }
+      if (Object.keys(attrs).length) rowAttrs[row] = attrs;
+    }
+    sheetMeta[sheetName] = {path, cols, sheetFormatPr, rowAttrs};
   }
   const styles = entries.get("xl/styles.xml");
-  if (!styles) return {entries, maps, styleBytes:null, themeEntries:[]};
+  if (!styles) throw new Error("原始 Excel 缺少 styles.xml，无法保证样式完整保留。");
   const styleBytes = await zipInflate(styles), themeEntries = [];
   for (const [name, entry] of entries) if (/^xl\/theme\//.test(name)) themeEntries.push({name, bytes:await zipInflate(entry)});
-  return {entries, maps, styleBytes, themeEntries};
+  return {entries, maps, sheetMeta, styleBytes, themeEntries};
 }
 function columnIndexFromAddress(address) { const letters = address.match(/^[A-Z]+/i)?.[0]?.toUpperCase() || "A"; let n=0; for (const ch of letters) n=n*26+ch.charCodeAt(0)-64; return n-1; }
 async function restoreWorkbookCellStyles(outputBytes, styleSnapshot, workbook) {
-  if (!styleSnapshot?.styleBytes) return outputBytes;
+  if (!styleSnapshot?.styleBytes) throw new Error("缺少原始 Excel 样式快照，已停止保存以避免丢失格式。");
   const outputEntries = zipParse(outputBytes), encoder = new TextEncoder(), decoder = new TextDecoder();
-  for (let i = 0; i < workbook.SheetNames.length; i++) {
-    const sheetName = workbook.SheetNames[i], sheet = workbook.Sheets[sheetName], path = `xl/worksheets/sheet${i + 1}.xml`, entry = outputEntries.get(path);
-    if (!entry || !sheet) continue;
-    const originalMap = styleSnapshot.maps[sheetName] || {}, styleByAddress = {};
-    const addresses = Object.keys(sheet).filter(key => /^[A-Z]+[0-9]+$/.test(key));
-    for (const address of addresses) {
-      const cell = sheet[address]; if (!cell || typeof cell !== "object") continue;
-      let id = Number(cell.__ffxivStyleId || originalMap[address] || 0);
-      if (!id) {
-        const row = Number(address.match(/[0-9]+$/)?.[0] || 1), col = columnIndexFromAddress(address);
-        for (let r = row - 1; r >= 1 && !id; r--) {
-          const aboveAddress = XLSX.utils.encode_cell({r:r-1,c:col});
-          const above = sheet[aboveAddress];
-          id = Number(above?.__ffxivStyleId || originalMap[aboveAddress] || 0);
-        }
-      }
-      if (id) styleByAddress[address] = id;
-    }
-    // 关键：原工作表中带样式的空白单元格不会进入 SheetJS 的 sheet 对象，
-    // 因此必须直接依据原始 XML 样式映射补回，不能只遍历 sheet 中有值的单元格。
-    for (const [address, id] of Object.entries(originalMap)) {
-      if (id) styleByAddress[address] = Number(id);
-    }
-
+  const outputPaths = await resolveWorkbookSheetPaths(outputEntries, workbook);
+  for (const sheetName of workbook.SheetNames) {
+    const sheet = workbook.Sheets[sheetName], path = outputPaths.get(sheetName), entry = outputEntries.get(path);
+    if (!entry || !sheet) throw new Error(`保存后的 Excel 缺少工作表：${sheetName}`);
+    const originalMap = styleSnapshot.maps[sheetName] || {}, meta = styleSnapshot.sheetMeta[sheetName] || {};
     let xml = decoder.decode(await zipInflate(entry));
-    const missingByRow = new Map();
     const existingAddresses = new Set();
     xml = xml.replace(/<c\b[^>]*>/g, tag => {
       const address = xmlAttr(tag, "r");
       if (!address) return tag;
       existingAddresses.add(address);
-      const id = styleByAddress[address] || 0;
+      const id = originalMap[address];
       const withoutStyle = tag.replace(/\s+s=["'][^"']*["']/g, "");
       return id ? withoutStyle.replace(/>$/, ` s="${id}">`) : withoutStyle;
     });
-    for (const [address, id] of Object.entries(styleByAddress)) {
+
+    // SheetJS 不会输出没有值的单元格。按原始 XML 把这些带格式的空白格逐个补回。
+    const missingByRow = new Map();
+    for (const [address, id] of Object.entries(originalMap)) {
       if (!id || existingAddresses.has(address)) continue;
       const row = Number(address.match(/[0-9]+$/)?.[0] || 1);
       if (!missingByRow.has(row)) missingByRow.set(row, []);
       missingByRow.get(row).push({address, id, col:columnIndexFromAddress(address)});
     }
+    // 即使该行没有带样式的单元格，也要保留原始行级格式/行高。
+    for (const rowNumber of Object.keys(meta.rowAttrs || {})) {
+      const n = Number(rowNumber); if (!missingByRow.has(n)) missingByRow.set(n, []);
+    }
+    for (const cells of missingByRow.values()) cells.sort((a,b)=>a.col-b.col);
     if (missingByRow.size) {
-      const missingRows = new Set(missingByRow.keys());
-      for (const cells of missingByRow.values()) cells.sort((a,b) => a.col-b.col);
-      const insertIntoRow = (rowXml, rowNumber) => {
-        const cells = missingByRow.get(rowNumber);
-        if (!cells?.length) return rowXml;
+      const rowMap = new Map();
+      const sheetDataMatch = xml.match(/<sheetData([^>]*)>([\s\S]*?)<\/sheetData>/);
+      if (!sheetDataMatch) throw new Error(`工作表“${sheetName}”缺少 sheetData，无法安全恢复空白单元格样式。`);
+      const body = sheetDataMatch[2];
+      for (const match of body.matchAll(/<row\b[^>]*\br="(\d+)"[^>]*(?:\/>|>[\s\S]*?<\/row>)/g)) rowMap.set(Number(match[1]), match[0]);
+      for (const [rowNumber, cells] of missingByRow) {
+        let rowXml = rowMap.get(rowNumber) || `<row r="${rowNumber}"></row>`;
+        if (/\/>$/.test(rowXml)) rowXml = rowXml.replace(/\/>$/, "></row>");
         for (const cell of cells) {
           const cellXml = `<c r="${cell.address}" s="${cell.id}"/>`;
           let inserted = false;
           rowXml = rowXml.replace(/<c\b[^>]*\br="([A-Z]+[0-9]+)"[^>]*>/g, (tag, otherAddress) => {
             if (inserted || columnIndexFromAddress(otherAddress) <= cell.col) return tag;
-            inserted = true;
-            return `${cellXml}${tag}`;
+            inserted = true; return `${cellXml}${tag}`;
           });
           if (!inserted) rowXml = rowXml.replace(/<\/row>$/, `${cellXml}</row>`);
         }
-        missingRows.delete(rowNumber);
-        return rowXml;
-      };
-      xml = xml.replace(/<row\b[^>]*\br="(\d+)"[^>]*(?:\/>|>[\s\S]*?<\/row>)/g, rowXml => {
-        const rowNumber = Number(xmlAttr(rowXml.match(/^<row\b[^>]*>/)?.[0] || "", "r"));
-        if (!rowNumber || !missingRows.has(rowNumber)) return rowXml;
-        if (/\/>$/.test(rowXml)) rowXml = rowXml.replace(/\/>$/, "></row>");
-        return insertIntoRow(rowXml, rowNumber);
-      });
-      // 极少数原始空白格式行可能被 SheetJS 整行省略；合并并按行号排序重建 sheetData。
-      if (missingRows.size) {
-        xml = xml.replace(/<sheetData([^>]*)>([\s\S]*?)<\/sheetData>/, (whole, attrs, body) => {
-          const rowMap = new Map();
-          body.replace(/<row\b[^>]*\br="(\d+)"[^>]*(?:\/>|>[\s\S]*?<\/row>)/g, rowXml => {
-            const openTag = rowXml.match(/^<row\b[^>]*>/)?.[0] || "";
-            const rowNumber = Number(xmlAttr(openTag, "r"));
-            if (rowNumber) rowMap.set(rowNumber, rowXml);
-            return rowXml;
+        // 恢复原始行级格式属性（例如整行字体、填充、边框及行高）。
+        const attrs = meta.rowAttrs?.[String(rowNumber)] || {};
+        if (Object.keys(attrs).length) {
+          rowXml = rowXml.replace(/^<row\b[^>]*>/, open => {
+            let result = open;
+            for (const [key,value] of Object.entries(attrs)) {
+              const re = new RegExp(`\\s${key}=["'][^"']*["']`);
+              result = re.test(result) ? result.replace(re, ` ${key}="${value}"`) : result.replace(/>$/, ` ${key}="${value}">`);
+            }
+            return result;
           });
-          for (const rowNumber of missingRows) {
-            const cells = (missingByRow.get(rowNumber) || []).map(cell=>`<c r="${cell.address}" s="${cell.id}"/>`).join("");
-            rowMap.set(rowNumber, `<row r="${rowNumber}">${cells}</row>`);
-          }
-          return `<sheetData${attrs}>${[...rowMap.entries()].sort((a,b)=>a[0]-b[0]).map(item=>item[1]).join("")}</sheetData>`;
-        });
+        }
+        rowMap.set(rowNumber, rowXml);
       }
-      // 更新 dimension，避免补回的空白格式单元格落在工作表声明范围之外。
-      const allStyled = Object.keys(styleByAddress);
-      if (allStyled.length) {
-        const coords = allStyled.map(address => XLSX.utils.decode_cell(address));
-        const maxR = Math.max(...coords.map(c=>c.r)), maxC = Math.max(...coords.map(c=>c.c));
-        xml = xml.replace(/<dimension\b([^>]*)\bref="([^"]+)"([^>]*)\/>/, (whole, before, ref, after) => {
-          const range = XLSX.utils.decode_range(ref);
-          range.e.r = Math.max(range.e.r, maxR); range.e.c = Math.max(range.e.c, maxC);
+      const newBody = [...rowMap.entries()].sort((a,b)=>a[0]-b[0]).map(item=>item[1]).join("");
+      xml = xml.replace(/<sheetData([^>]*)>[\s\S]*?<\/sheetData>/, `<sheetData$1>${newBody}</sheetData>`);
+      const coords = Object.keys(originalMap).map(address=>XLSX.utils.decode_cell(address));
+      if (coords.length) {
+        const maxR=Math.max(...coords.map(c=>c.r)), maxC=Math.max(...coords.map(c=>c.c));
+        xml = xml.replace(/<dimension\b([^>]*)\bref="([^"]+)"([^>]*)\/>/, (whole,before,ref,after)=>{
+          const range=XLSX.utils.decode_range(ref); range.e.r=Math.max(range.e.r,maxR); range.e.c=Math.max(range.e.c,maxC);
           return `<dimension${before}ref="${XLSX.utils.encode_range(range)}"${after}/>`;
         });
       }
+    }
+    // 列级样式会作用于整列的空白格，必须一并保留，不能只恢复单元格 s 索引。
+    if (meta.cols) {
+      if (/<cols\b[^>]*>[\s\S]*?<\/cols>/.test(xml)) xml=xml.replace(/<cols\b[^>]*>[\s\S]*?<\/cols>/,meta.cols);
+      else if (/<sheetData\b/.test(xml)) xml=xml.replace(/<sheetData\b/, `${meta.cols}<sheetData`);
+    }
+    if (meta.sheetFormatPr && !/<sheetFormatPr\b/.test(xml)) {
+      if (/<cols\b/.test(xml)) xml=xml.replace(/<cols\b/, `${meta.sheetFormatPr}<cols`);
+      else if (/<sheetData\b/.test(xml)) xml=xml.replace(/<sheetData\b/, `${meta.sheetFormatPr}<sheetData`);
     }
     entry.replacementBytes = encoder.encode(xml);
   }
@@ -438,7 +468,6 @@ async function restoreWorkbookCellStyles(outputBytes, styleSnapshot, workbook) {
   }
   return zipBuild(outputEntries);
 }
-
 function byteArraysEqual(left, right) {
   const a = new Uint8Array(left), b = new Uint8Array(right);
   if (a.length !== b.length) return false;
