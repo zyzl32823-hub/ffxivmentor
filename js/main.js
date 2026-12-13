@@ -2304,10 +2304,8 @@ function createHollowNumberIcon(character) {
   icon.dataset.code = code;
   icon.setAttribute("role", "img");
   icon.setAttribute("aria-label", String(parseInt(code, 16) - 0xE0));
-  // 保留真实的私用区字符作为可选择文本；SVG 只负责视觉呈现。
-  // contenteditable=false 让图标仍作为整体编辑，避免光标进入图标内部。
+  // 保留真实字符，让浏览器按普通文本处理选择与复制；SVG 只负责视觉呈现。
   icon.textContent = character;
-  icon.setAttribute("contenteditable", "false");
   return icon;
 }
 function appendCommentText(editor, value) {
@@ -2655,6 +2653,31 @@ async function openStickerPicker(editor, trigger) {
 function bindStickerEditor(editor) {
   // 输入的 FF14 特殊符号即时转换为 SVG 图标；序列化时由 commentPlainText 还原原字符。
   editor.addEventListener("input", () => decorateHollowNumbersInEditor(editor));
+  // 图标本身允许参与原生文本选区，避免不可编辑节点导致复制后选区/焦点异常。
+  editor.addEventListener("beforeinput", event => {
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || !selection.isCollapsed) return;
+    const node = selection.getRangeAt(0).startContainer;
+    const icon = node.nodeType === Node.ELEMENT_NODE
+      ? node.closest?.(".xiv-hollow-number")
+      : node.parentElement?.closest(".xiv-hollow-number");
+    if (!icon || !editor.contains(icon)) return;
+    const range = document.createRange();
+    range.setStartAfter(icon);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  const refreshSelectedIcons = () => {
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    editor.querySelectorAll(".xiv-hollow-number.is-selected").forEach(icon => icon.classList.remove("is-selected"));
+    if (!range || range.collapsed || (!editor.contains(range.startContainer) && !editor.contains(range.endContainer))) return;
+    editor.querySelectorAll(".xiv-hollow-number").forEach(icon => {
+      try { if (range.intersectsNode(icon)) icon.classList.add("is-selected"); } catch (_) {}
+    });
+  };
+  document.addEventListener("selectionchange", refreshSelectedIcons);
   editor.addEventListener("keydown", event => {
     if (event.isComposing || (event.key !== " " && event.key !== "Enter")) return;
     const selection = window.getSelection();

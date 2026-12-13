@@ -3,10 +3,13 @@
   display: inline-block;
   width: 1em;
   height: 1em;
-  line-height: 1;
+  min-width: 1em;
+  line-height: 1em;
+  font: inherit;
+  font-size: 1em;
   vertical-align: -0.12em;
   flex: 0 0 auto;
-  /* 图标内部保留真实字符，让它能参与文本选择与复制。 */
+  /* 图标内部保留真实字符，按普通文本参与选择与复制。 */
   user-select: text;
   -webkit-user-select: text;
   cursor: text;
@@ -31,3 +34,8 @@
 .xiv-hollow-number[data-code="E0E7"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e7.svg"); }
 .xiv-hollow-number[data-code="E0E8"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e8.svg"); }
 .xiv-hollow-number[data-code="E0E9"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e9.svg"); }
+
+/* 原生文本选区经过图标时，让图标颜色同步切换为系统选中文字颜色。 */
+.xiv-hollow-number.is-selected {
+  background-color: HighlightText;
+}
