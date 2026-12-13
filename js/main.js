@@ -1928,14 +1928,20 @@ $("dailyTrendChart")?.addEventListener("click", event => {
   jumpToActivityRecord(dutyEntry.dataset.recordRow);
 }, true);
 
+// 图表内容会被 innerHTML 动态替换；在稳定的图表宿主上用捕获阶段委托，
+// 并从 composedPath 中寻找 SVG 命中元素，避免点击 path/text 子节点时漏掉祖先。
+$("dailyTrendChart")?.addEventListener("click", event => {
+  const path = typeof event.composedPath === "function" ? event.composedPath() : [event.target];
+  const chartMark = path.find(node => node instanceof Element && node.matches(
+    ".activity-pie-slice[data-role], .activity-pie-center-hit, .activity-bar-group[data-role]"
+  ));
+  if (!chartMark) return;
+  event.preventDefault();
+  event.stopPropagation();
+  void jumpToActivityRange(chartMark.dataset.from, chartMark.dataset.to, chartMark.dataset.role || "");
+}, true);
+
 $("historySection")?.addEventListener("click",event=>{
-  const chartMark=event.target.closest(".activity-pie-slice[data-role], .activity-pie-center-hit, .activity-bar-group[data-role]");
-  if(chartMark){
-    event.preventDefault();
-    event.stopPropagation();
-    jumpToActivityRange(chartMark.dataset.from,chartMark.dataset.to,chartMark.dataset.role||"");
-    return;
-  }
   const dutyViewButton=event.target.closest("#activityChartToolbar button[data-duty-view]");if(dutyViewButton){dailyDutyMode=dutyViewButton.dataset.dutyView;renderDailyTrend(historyRecords);return;}
   const chartButton=event.target.closest(".daily-trend-switch button[data-chart]");if(chartButton){dailyTrendMode=chartButton.dataset.chart;document.querySelectorAll(".daily-trend-switch button[data-chart]").forEach(b=>{const active=b===chartButton;b.classList.toggle("active",active);b.setAttribute("aria-pressed",String(active));});renderDailyTrend(historyRecords);return;}
   const periodButton=event.target.closest(".activity-period-switch button[data-period]");if(periodButton){activityPeriod=periodButton.dataset.period;document.querySelectorAll(".activity-period-switch button").forEach(b=>b.classList.toggle("active",b===periodButton));$("activityDayPreset").hidden=activityPeriod!=="day";$("activityCustomDate").hidden=activityPeriod!=="day"||$("activityDayPreset").value!=="custom";renderDailyTrend(historyRecords);return;}
