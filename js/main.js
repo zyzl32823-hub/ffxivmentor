@@ -307,243 +307,69 @@ async function zipBuild(entries) {
   for (const part of centralParts) { result.set(part, pos); pos += part.length; }
   result.set(end, pos); return result;
 }
-function xmlAttr(tag, name) {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = tag.match(new RegExp(`(?:^|\\s)${escaped}=["']([^"']*)["']`));
-  return match ? match[1] : null;
-}
-function sheetPartPaths(entries, bytes) {
-  const decoder = new TextDecoder();
-  const workbookXml = decoder.decode(bytes.get("xl/workbook.xml"));
-  const relsXml = decoder.decode(bytes.get("xl/_rels/workbook.xml.rels"));
-  const relationships = new Map();
-  for (const match of relsXml.matchAll(/<Relationship\b[^>]*\/?\s*>/g)) {
-    const id = xmlAttr(match[0], "Id"), target = xmlAttr(match[0], "Target");
-    if (!id || !target) continue;
-    let path = target.replace(/^\//, "");
-    if (!path.startsWith("xl/")) path = `xl/${path.replace(/^\.\//, "")}`;
-    const parts = [];
-    for (const part of path.split("/")) { if (part === "..") parts.pop(); else if (part !== ".") parts.push(part); }
-    relationships.set(id, parts.join("/"));
-  }
-  const result = [];
-  for (const match of workbookXml.matchAll(/<sheet\b[^>]*\/?\s*>/g)) {
-    const tag = match[0], name = xmlAttr(tag, "name"), relId = xmlAttr(tag, "r:id");
-    const path = relationships.get(relId);
-    if (name && path) result.push({name, path});
-  }
-  return result;
-}
-function extractSheetData(xml) {
-  const match = xml.match(/<sheetData\b[^>]*>[\s\S]*?<\/sheetData>/);
-  if (!match) throw new Error("工作表缺少有效的 sheetData 区域。");
-  return match[0];
-}
-function parseSheetRows(sheetData) {
-  const rows = new Map();
-  for (const match of sheetData.matchAll(/<row\b[^>]*>[\s\S]*?<\/row>|<row\b[^>]*\/>/g)) {
-    const tag = match[0], rowNo = Number(xmlAttr(tag, "r"));
-    if (!Number.isInteger(rowNo) || rowNo < 1) continue;
-    const cells = [...tag.matchAll(/<c\b[^>]*(?:\/>|>[\s\S]*?<\/c>)/g)].map(m => m[0]);
-    rows.set(rowNo, {tag, cells});
-  }
-  return rows;
-}
-function cellHasPayload(cellTag) { return /<(?:v|is|f)\b/.test(cellTag); }
-function workbookCellSignature(cell) {
-  if (!cell) return null;
-  return JSON.stringify([cell.t ?? null, cell.v ?? null, cell.f ?? null]);
-}
-function setCellAddress(cellTag, address) {
-  return cellTag.replace(/^<c\b[^>]*>/, openTag => openTag.replace(/\br=["'][^"']*["']/, `r="${address}"`));
-}
-function mergeRowAttributes(originalTag, generatedTag) {
-  const originalOpen = originalTag.match(/^<row\b[^>]*>/)?.[0] || "<row>";
-  const generatedOpen = generatedTag.match(/^<row\b[^>]*>/)?.[0] || "<row>";
-  const generatedNames = new Set([...generatedOpen.matchAll(/([A-Za-z_:][\w:.-]*)=["'][^"']*["']/g)].map(match => match[1]));
-  const missing = [...originalOpen.matchAll(/([A-Za-z_:][\w:.-]*)=(["'][^"']*["'])/g)]
-    .filter(match => !generatedNames.has(match[1]) && match[1] !== "r")
-    .map(match => ` ${match[1]}=${match[2]}`).join("");
-  return generatedOpen.replace(/>$/, `${missing}>`);
-}
-function cellColumnNumber(address) { return columnIndexFromAddress(address) + 1; }
-function setCellStyle(cellTag, styleId) {
-  return cellTag.replace(/^<c\b[^>]*>/, startTag => {
-    const without = startTag.replace(/\s+s=["'][^"']*["']/g, "");
-    return styleId ? without.replace(/\s*\/>$/, ` s="${styleId}"/>`).replace(/>$/, ` s="${styleId}">`) : without;
-  });
-}
-function mergeOriginalBlankStyledCells(originalData, generatedData, workbook, sheetName, originalMap, originalAddresses) {
-  const originalRows = parseSheetRows(originalData), generatedRows = parseSheetRows(generatedData);
-  const sheet = workbook.Sheets[sheetName] || {}, originalCellTags = new Map();
-  for (const row of originalRows.values()) for (const cellTag of row.cells) {
-    const address = xmlAttr(cellTag, "r"); if (address) originalCellTags.set(address, cellTag);
-  }
-  const styleCandidates = new Map();
-  for (const [rowNo, row] of originalRows) {
-    for (const cellTag of row.cells) {
-      const address = xmlAttr(cellTag, "r"), styleId = Number(xmlAttr(cellTag, "s") || 0);
-      if (!address || !styleId || rowNo <= 1 || !cellHasPayload(cellTag)) continue;
-      const col = cellColumnNumber(address);
-      if (!styleCandidates.has(col)) styleCandidates.set(col, []);
-      styleCandidates.get(col).push({row:rowNo, styleId});
-    }
-  }
-  for (const candidates of styleCandidates.values()) candidates.sort((a,b)=>a.row-b.row);
-  for (const [rowNo, row] of generatedRows) {
-    row.cells = row.cells.map(cellTag => {
-      const address = xmlAttr(cellTag, "r");
-      if (!address) return cellTag;
-      const currentCell = sheet[address];
-      const originAddress = currentCell?.__ffxivOriginAddress;
-      const originalCellTag = originAddress ? originalCellTags.get(originAddress) : null;
-      if (originalCellTag && currentCell.__ffxivOriginalCellSignature === workbookCellSignature(currentCell)) {
-        return setCellAddress(originalCellTag, address);
-      }
-      const hasCapturedStyle = Object.prototype.hasOwnProperty.call(currentCell || {}, "__ffxivStyleId");
-      let styleId = hasCapturedStyle ? Number(sheet[address].__ffxivStyleId) : Number(originalMap[address] || 0);
-      if (!hasCapturedStyle && !styleId && !originalAddresses.has(address)) {
-        const candidates = styleCandidates.get(cellColumnNumber(address)) || [];
-        const before = candidates.filter(item => item.row <= rowNo);
-        styleId = before.length ? before[before.length-1].styleId : (candidates[0]?.styleId || 0);
-      }
-      return setCellStyle(cellTag, styleId);
-    });
-  }
-  // SheetJS 不会写出原工作簿中纯格式、无值的单元格；将它们补回 sheetData。
-  for (const [rowNo, row] of generatedRows) {
-    const originalRow = originalRows.get(rowNo);
-    if (originalRow) row.tag = mergeRowAttributes(originalRow.tag, row.tag);
-  }
-  for (const [rowNo, row] of originalRows) {
-    const styledCells = row.cells.filter(cellTag => {
-      const address = xmlAttr(cellTag, "r"), styleId = xmlAttr(cellTag, "s");
-      return address && styleId != null && Number(styleId) > 0;
-    });
-    if (!styledCells.length) continue;
-    let target = generatedRows.get(rowNo);
-    if (!target) {
-      const openTag = row.tag.match(/^<row\b[^>]*>/)?.[0] || `<row r="${rowNo}">`;
-      target = {tag:openTag, cells:[]}; generatedRows.set(rowNo, target);
-    }
-    const existing = new Set(target.cells.map(cellTag => xmlAttr(cellTag, "r")));
-    for (const cellTag of styledCells) {
-      const address = xmlAttr(cellTag, "r");
-      if (!existing.has(address)) target.cells.push(`<c r="${address}" s="${xmlAttr(cellTag, "s")}"/>`);
-    }
-  }
-  const rowXml = [...generatedRows.entries()].sort((a,b)=>a[0]-b[0]).map(([rowNo,row]) => {
-    const cells = row.cells.sort((a,b)=>cellColumnNumber(xmlAttr(a,"r")||"A1")-cellColumnNumber(xmlAttr(b,"r")||"A1"));
-    const openTag = row.tag.match(/^<row\b[^>]*>/)?.[0] || `<row r="${rowNo}">`;
-    return `${openTag.replace(/\s*\/>$/, ">")}${cells.join("")}</row>`;
-  }).join("");
-  return `<sheetData>${rowXml}</sheetData>`;
-}
-function workbookSheetCellSignature(sheet) {
-  const cells = Object.keys(sheet || {}).filter(address => /^[A-Z]+[0-9]+$/.test(address)).sort();
-  return JSON.stringify(cells.map(address => {
-    const cell = sheet[address] || {};
-    return [address, cell.t ?? null, cell.v ?? null, cell.f ?? null];
-  }));
-}
+function xmlAttr(tag, name) { const match = tag.match(new RegExp(`(?:^|\\s)${name}=["']([^"']*)["']`)); return match ? match[1] : null; }
 async function captureWorkbookCellStyles(workbook, originalBytes) {
-  const entries = zipParse(originalBytes), decoder = new TextDecoder(), maps = {}, signatures = {}, cellAddresses = {};
-  for (const sheetName of workbook.SheetNames) signatures[sheetName] = workbookSheetCellSignature(workbook.Sheets[sheetName]);
-  const allBytes = new Map();
-  for (const [name, entry] of entries) allBytes.set(name, await zipInflate(entry));
-  const sheetParts = sheetPartPaths(entries, allBytes);
-  for (const {name:sheetName, path} of sheetParts) {
-    const entry = entries.get(path); if (!entry) continue;
-    const xml = decoder.decode(await zipInflate(entry)), map = maps[sheetName] = {}, addresses = cellAddresses[sheetName] = new Set();
+  const entries = zipParse(originalBytes), decoder = new TextDecoder(), maps = {};
+  for (let i = 0; i < workbook.SheetNames.length; i++) {
+    const sheetName = workbook.SheetNames[i], path = `xl/worksheets/sheet${i + 1}.xml`, entry = entries.get(path);
+    if (!entry) continue;
+    const xml = decoder.decode(await zipInflate(entry)), map = maps[sheetName] = {};
     for (const match of xml.matchAll(/<c\b[^>]*>/g)) {
       const address = xmlAttr(match[0], "r"), style = xmlAttr(match[0], "s");
-      if (!address) continue;
-      addresses.add(address);
-      const id = Number(style || 0);
-      if (id > 0) map[address] = id;
-      const cell = workbook.Sheets[sheetName]?.[address];
-      if (cell) {
-        cell.__ffxivStyleId = id;
-        cell.__ffxivOriginAddress = address;
-        cell.__ffxivOriginalCellSignature = workbookCellSignature(cell);
-      }
+      if (!address || style == null || Number(style) === 0) continue;
+      const id = Number(style); map[address] = id;
+      const cell = workbook.Sheets[sheetName]?.[address]; if (cell) cell.__ffxivStyleId = id;
     }
   }
-  return {entries, maps, sheetParts, signatures, cellAddresses};
+  const styles = entries.get("xl/styles.xml");
+  if (!styles) return {entries, maps, styleBytes:null, themeEntries:[]};
+  const styleBytes = await zipInflate(styles), themeEntries = [];
+  for (const [name, entry] of entries) if (/^xl\/theme\//.test(name)) themeEntries.push({name, bytes:await zipInflate(entry)});
+  return {entries, maps, styleBytes, themeEntries};
 }
-function columnIndexFromAddress(address) {
-  const letters = address.match(/^[A-Z]+/i)?.[0]?.toUpperCase() || "A";
-  let n=0; for (const ch of letters) n=n*26+ch.charCodeAt(0)-64; return n-1;
-}
+function columnIndexFromAddress(address) { const letters = address.match(/^[A-Z]+/i)?.[0]?.toUpperCase() || "A"; let n=0; for (const ch of letters) n=n*26+ch.charCodeAt(0)-64; return n-1; }
 async function restoreWorkbookCellStyles(outputBytes, styleSnapshot, workbook) {
-  if (!styleSnapshot?.entries) return outputBytes;
-  const originalEntries = styleSnapshot.entries;
-  const outputEntries = zipParse(outputBytes), decoder = new TextDecoder(), encoder = new TextEncoder();
-  const outputBytesMap = new Map();
-  for (const [name, entry] of outputEntries) outputBytesMap.set(name, await zipInflate(entry));
-  const outputParts = sheetPartPaths(outputEntries, outputBytesMap);
-  const changedSheets = new Set();
-  for (let i=0; i<workbook.SheetNames.length; i++) {
-    const sheetName = workbook.SheetNames[i];
-    if (workbookSheetCellSignature(workbook.Sheets[sheetName]) === styleSnapshot.signatures?.[sheetName]) continue;
-    changedSheets.add(sheetName);
-    const originalPart = styleSnapshot.sheetParts.find(part => part.name === sheetName);
-    const outputPart = outputParts.find(part => part.name === sheetName) || outputParts[i];
-    if (!originalPart || !outputPart) continue;
-    const originalEntry = originalEntries.get(originalPart.path), outputEntry = outputEntries.get(outputPart.path);
-    if (!originalEntry || !outputEntry) continue;
-    const originalXml = decoder.decode(await zipInflate(originalEntry));
-    const outputXml = decoder.decode(await zipInflate(outputEntry));
-    const originalData = extractSheetData(originalXml), generatedData = extractSheetData(outputXml);
-    const mergedData = mergeOriginalBlankStyledCells(originalData, generatedData, workbook, sheetName, styleSnapshot.maps[sheetName] || {}, styleSnapshot.cellAddresses?.[sheetName] || new Set());
-    let mergedXml = originalXml.replace(/<sheetData\b[^>]*>[\s\S]*?<\/sheetData>/, mergedData);
-    const ref = workbook.Sheets[sheetName]?.["!ref"];
-    if (ref) {
-      const range = XLSX.utils.decode_range(ref);
-      for (const address of Object.keys(styleSnapshot.maps[sheetName] || {})) {
-        const cell = XLSX.utils.decode_cell(address);
-        range.s.r = Math.min(range.s.r, cell.r); range.s.c = Math.min(range.s.c, cell.c);
-        range.e.r = Math.max(range.e.r, cell.r); range.e.c = Math.max(range.e.c, cell.c);
+  if (!styleSnapshot?.styleBytes) return outputBytes;
+  const outputEntries = zipParse(outputBytes), encoder = new TextEncoder(), decoder = new TextDecoder();
+  const styleEntries = new Map();
+  for (let i = 0; i < workbook.SheetNames.length; i++) {
+    const sheetName = workbook.SheetNames[i], sheet = workbook.Sheets[sheetName], path = `xl/worksheets/sheet${i + 1}.xml`, entry = outputEntries.get(path);
+    if (!entry || !sheet) continue;
+    const originalMap = styleSnapshot.maps[sheetName] || {}, styleByAddress = {};
+    const addresses = Object.keys(sheet).filter(key => /^[A-Z]+[0-9]+$/.test(key));
+    for (const address of addresses) {
+      const cell = sheet[address]; if (!cell || typeof cell !== "object") continue;
+      let id = Number(cell.__ffxivStyleId || originalMap[address] || 0);
+      if (!id) {
+        const row = Number(address.match(/[0-9]+$/)?.[0] || 1), col = columnIndexFromAddress(address);
+        for (let r = row - 1; r >= 1 && !id; r--) {
+          const above = sheet[XLSX.utils.encode_cell({r:r-1,c:col})];
+          id = Number(above?.__ffxivStyleId || originalMap[XLSX.utils.encode_cell({r:r-1,c:col})] || 0);
+        }
       }
-      const fullRef = XLSX.utils.encode_range(range);
-      mergedXml = mergedXml.replace(/<dimension\b[^>]*\bref=["'][^"']*["'][^>]*\/?\s*>/, tag => tag.replace(/\bref=["'][^"']*["']/, `ref="${fullRef}"`));
+      if (id) styleByAddress[address] = id;
     }
-    originalEntry.replacementBytes = encoder.encode(mergedXml);
+    let xml = decoder.decode(await zipInflate(entry));
+    xml = xml.replace(/<c\b[^>]*>/g, tag => {
+      const address = xmlAttr(tag, "r"), id = address ? styleByAddress[address] : 0;
+      if (!address) return tag;
+      const withoutStyle = tag.replace(/\s+s=["'][^"']*["']/g, "");
+      return id ? withoutStyle.replace(/>$/, ` s="${id}">`) : withoutStyle;
+    });
+    entry.replacementBytes = encoder.encode(xml);
+    styleEntries.set(path, true);
   }
-  // 如果 Records 使用 Excel 表格（Table），新增记录超出原表格范围时同步扩展表格引用。
-  const recordsPart = styleSnapshot.sheetParts.find(part => part.name === "Records");
-  const recordsSheet = workbook.Sheets["Records"];
-  if (recordsPart && recordsSheet && changedSheets.has("Records")) {
-    const relationPath = recordsPart.path.replace(/^xl\/worksheets\//, "xl/worksheets/_rels/") + ".rels";
-    const relationEntry = originalEntries.get(relationPath);
-    if (relationEntry) {
-      const relationXml = decoder.decode(await zipInflate(relationEntry));
-      const recordInfo = getRecordSheet(workbook);
-      const lastDataRow = findLastDataRow(recordsSheet, Object.values(recordInfo.indexes), 0) + 1;
-      for (const match of relationXml.matchAll(/<Relationship\b[^>]*\/?\s*>/g)) {
-        const target = xmlAttr(match[0], "Target");
-        if (!target || !/table/i.test(target)) continue;
-        let tablePath = target.startsWith("/") ? target.replace(/^\//, "") : `xl/worksheets/${target}`;
-        const parts = [];
-        for (const part of tablePath.split("/")) { if (part === "..") parts.pop(); else if (part !== ".") parts.push(part); }
-        tablePath = parts.join("/");
-        const tableEntry = originalEntries.get(tablePath); if (!tableEntry) continue;
-        let tableXml = decoder.decode(await zipInflate(tableEntry));
-        const tableTag = tableXml.match(/<table\b[^>]*>/)?.[0];
-        const tableRef = tableTag && xmlAttr(tableTag, "ref");
-        if (!tableRef) continue;
-        const tableRange = XLSX.utils.decode_range(tableRef);
-        if (lastDataRow <= tableRange.e.r + 1) continue;
-        tableRange.e.r = lastDataRow - 1;
-        const expandedRef = XLSX.utils.encode_range(tableRange);
-        tableXml = tableXml.replace(/(<table\b[^>]*\bref=["'])[^"']+(["'])/, `$1${expandedRef}$2`);
-        tableXml = tableXml.replace(/(<autoFilter\b[^>]*\bref=["'])[^"']+(["'])/, `$1${expandedRef}$2`);
-        tableEntry.replacementBytes = encoder.encode(tableXml);
-      }
-    }
+  const styleEntry = outputEntries.get("xl/styles.xml");
+  if (styleEntry) styleEntry.replacementBytes = styleSnapshot.styleBytes;
+  else outputEntries.set("xl/styles.xml", {name:"xl/styles.xml",nameBytes:encoder.encode("xl/styles.xml"),flags:0,method:8,time:0,date:0,crc:0,compressedSize:0,size:0,compressed:new Uint8Array(0),replacementBytes:styleSnapshot.styleBytes});
+  for (const theme of styleSnapshot.themeEntries) {
+    const existing = outputEntries.get(theme.name);
+    if (existing) existing.replacementBytes = theme.bytes;
+    else outputEntries.set(theme.name, {name:theme.name,nameBytes:encoder.encode(theme.name),flags:0,method:8,time:0,date:0,crc:0,compressedSize:0,size:0,compressed:new Uint8Array(0),replacementBytes:theme.bytes});
   }
-  return zipBuild(originalEntries);
+  return zipBuild(outputEntries);
 }
+
 function byteArraysEqual(left, right) {
   const a = new Uint8Array(left), b = new Uint8Array(right);
   if (a.length !== b.length) return false;
@@ -552,7 +378,7 @@ function byteArraysEqual(left, right) {
 }
 
 async function writeWorkbookBytes(output, sourceSnapshot, styleSnapshot, workbook) {
-  // 以原始 XLSX 为底稿，只替换发生数据变化的工作表 sheetData；保留样式表、条件格式、表格、验证规则和其他元数据。
+  // 将原工作簿的样式表及单元格样式索引合并回 SheetJS 输出，避免整本重写时丢失自定义格式。
   output = await restoreWorkbookCellStyles(output, styleSnapshot, workbook);
   // 每次保存都重新从项目/data 目录取得句柄，不复用旧的 Excel 文件句柄。
   const targetHandle = await refreshWorkbookHandle();

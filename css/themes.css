@@ -1601,9 +1601,9 @@
 
 
 /* 项目 Wiki 入口：主题层仅负责文字颜色。 */
-:root[data-theme="dark"] .wiki-link { color: #b9a47a; }
-:root[data-theme="dark"] .wiki-link:hover { color: var(--gold-bright); }
-:root[data-theme="light"] .wiki-link { color: #80633b; }
-:root[data-theme="light"] .wiki-link:hover { color: #4a3d32; }
-:root[data-theme="white"] .wiki-link { color: #88733e; }
-:root[data-theme="white"] .wiki-link:hover { color: #5b4b24; }
+:root[data-theme="dark"] .wiki-link { color: #f0c96a; }
+:root[data-theme="dark"] .wiki-link:hover { color: #ffe39a; }
+:root[data-theme="light"] .wiki-link { color: #a34d00; }
+:root[data-theme="light"] .wiki-link:hover { color: #713300; }
+:root[data-theme="white"] .wiki-link { color: #a04b00; }
+:root[data-theme="white"] .wiki-link:hover { color: #713300; }

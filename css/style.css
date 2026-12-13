@@ -1372,6 +1372,11 @@ footer {
   .page {
     width: min(calc(100% - 28px), 2600px);
   }
+  .wiki-link {
+    top: -20px;
+    right: 1px;
+    font-size: 12px;
+  }
   .record-history.card-view {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2353,30 +2358,23 @@ tr.record-jump-highlight > td {
   justify-content: space-between;
   gap: 20px;
 }
-.page-heading-tools {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-end;
-  gap: 8px;
-  flex: 0 0 auto;
-}
 .wiki-link {
   position: absolute;
-  top: -19px;
+  top: -22px;
   right: 2px;
   display: inline-block;
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.2;
-  text-decoration: none;
+  max-width: calc(100% - 8px);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
   white-space: nowrap;
-  opacity: .78;
   transition: color .16s ease, opacity .16s ease;
 }
 .wiki-link:hover {
-  opacity: 1;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration-thickness: 2px;
 }
 .wiki-link:focus-visible {
   outline: 2px solid var(--gold-dark);
