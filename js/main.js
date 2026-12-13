@@ -937,7 +937,7 @@ function getFilteredHistoryRecords() {
   const hideEmpty = $("hideEmptyRecords")?.checked ?? true;
   return historyRecords.filter(record => {
     if (hideEmpty && !String(record.date || "").trim() && !String(record.job || "").trim() && !String(record.role || "").trim() && !String(record.duty || "").trim() && !String(record.comment || "").trim() && !(record.images || []).length) return false;
-    if (role && record.role !== role) return false;
+    if (role && (role === "未知" ? String(record.role || "").trim() !== "" : record.role !== role)) return false;
     if (job && record.job !== job) return false;
     if (type && record.type !== type) return false;
     if (imagePresence === "with" && !(record.images || []).length) return false;
@@ -1402,7 +1402,7 @@ async function renderRecordHistory(workbook) {
     } else {
       // 卡片使用普通 CSS Grid 行流，不再逐卡片测量高度或运行 ResizeObserver。
       for (const record of visibleRecords) {
-        const item=document.createElement("article"); item.className="record-item"; item.dataset.recordRow=String(record.recordRow); item.dataset.recordCount=String(record.count); item.dataset.role=record.role || "";
+        const item=document.createElement("article"); item.className="record-item"; item.dataset.recordRow=String(record.recordRow); item.dataset.recordCount=String(record.count); item.dataset.role=["坦克","治疗","DPS"].includes(record.role) ? record.role : "";
         const top=document.createElement("div"); top.className="record-topline";
         const count=document.createElement("strong"); count.className="record-count"; count.textContent=String(record.count);
         const date=document.createElement("time"); date.className="record-date"; date.textContent=displayRecordDate(record.date); top.append(count,date); item.appendChild(top);
@@ -1694,7 +1694,7 @@ function renderActivityPie(records, date) {
   const slices = roles.map(role => {
     const sweep = role.value / total * Math.PI * 2;
     if (roles.length === 1) {
-      return `<circle class="activity-pie-slice" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" cx="${cx}" cy="${cy}" r="${(radius + innerRadius) / 2}" fill="none" stroke="${role.color}" stroke-width="${radius - innerRadius}"><title>${role.name} ${role.value} 次</title></circle>`;
+      return `<circle class="activity-pie-slice" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" data-role="${escapeActivityText(role.name)}" cx="${cx}" cy="${cy}" r="${(radius + innerRadius) / 2}" fill="none" stroke="${role.color}" stroke-width="${radius - innerRadius}"><title>${role.name} ${role.value} 次</title></circle>`;
     }
     const endAngle = angle + sweep;
     const x1 = cx + radius * Math.cos(angle), y1 = cy + radius * Math.sin(angle);
@@ -1702,7 +1702,7 @@ function renderActivityPie(records, date) {
     const ix2 = cx + innerRadius * Math.cos(endAngle), iy2 = cy + innerRadius * Math.sin(endAngle);
     const ix1 = cx + innerRadius * Math.cos(angle), iy1 = cy + innerRadius * Math.sin(angle);
     const largeArc = sweep > Math.PI ? 1 : 0;
-    const path = `<path class="activity-pie-slice" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" d="M ${x1.toFixed(3)} ${y1.toFixed(3)} A ${radius} ${radius} 0 ${largeArc} 1 ${x2.toFixed(3)} ${y2.toFixed(3)} L ${ix2.toFixed(3)} ${iy2.toFixed(3)} A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${ix1.toFixed(3)} ${iy1.toFixed(3)} Z" fill="${role.color}"><title>${role.name} ${role.value} 次</title></path>`;
+    const path = `<path class="activity-pie-slice" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" data-role="${escapeActivityText(role.name)}" d="M ${x1.toFixed(3)} ${y1.toFixed(3)} A ${radius} ${radius} 0 ${largeArc} 1 ${x2.toFixed(3)} ${y2.toFixed(3)} L ${ix2.toFixed(3)} ${iy2.toFixed(3)} A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${ix1.toFixed(3)} ${iy1.toFixed(3)} Z" fill="${role.color}"><title>${role.name} ${role.value} 次</title></path>`;
     angle = endAngle;
     return path;
   }).join('');
@@ -1744,9 +1744,11 @@ function renderActivityPie(records, date) {
       <div class="activity-day-pie-wrap">
         <svg viewBox="0 0 120 120" class="activity-pie" role="img" aria-label="${dateToISO(date)} 共${total}次">
           ${slices}
-          <circle class="activity-pie-center" cx="60" cy="60" r="${innerRadius - 1}" />
-          <text x="60" y="57" text-anchor="middle" class="activity-pie-total">${total}</text>
-          <text x="60" y="70" text-anchor="middle" class="activity-pie-unit">次</text>
+          <g class="activity-pie-center-hit" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" role="button" tabindex="0" aria-label="仅筛选${dateToISO(date)}当日记录">
+            <circle class="activity-pie-center" cx="60" cy="60" r="${innerRadius - 1}" />
+            <text x="60" y="57" text-anchor="middle" class="activity-pie-total">${total}</text>
+            <text x="60" y="70" text-anchor="middle" class="activity-pie-unit">次</text>
+          </g>
         </svg>
       </div>
       <div class="activity-day-legend">${legend}</div>
@@ -1791,7 +1793,7 @@ function renderActivityTrend(days, clickable=true) {
         const v=d[role]||0;if(!v)return;
         const x0=groupX+ri*(barW+barGap),x1=x0+barW,yy=dataY(v),hh=Math.max(1,base-yy),r=Math.min(2.5,barW/2,hh/2);
         const shape=`<path class="activity-bar" d="M ${x0} ${base} L ${x0} ${yy+r} Q ${x0} ${yy} ${x0+r} ${yy} L ${x1-r} ${yy} Q ${x1} ${yy} ${x1} ${yy+r} L ${x1} ${base} Z" fill="${color}"><title>${d.label||d.iso} · ${role}：${v}次</title></path>`;
-        svg+=`<g class="activity-bar-group" data-from="${d.from||d.iso}" data-to="${d.to||d.iso}">${shape}<text class="activity-value-label activity-bar-value" x="${x0+barW/2}" y="${Math.min(base-2,yy+Math.min(hh/2+2,10))}" text-anchor="middle">${v}</text></g>`;
+        svg+=`<g class="activity-bar-group" data-from="${d.from||d.iso}" data-to="${d.to||d.iso}" data-role="${role}">${shape}<text class="activity-value-label activity-bar-value" x="${x0+barW/2}" y="${Math.min(base-2,yy+Math.min(hh/2+2,10))}" text-anchor="middle">${v}</text></g>`;
       });
       const label=d.label||`${String(d.date.getFullYear()).slice(-2)}/${String(d.date.getMonth()+1).padStart(2,'0')}/${String(d.date.getDate()).padStart(2,'0')}`;
       svg+=`<text class="trend-axis-label activity-date-label ${d.gap?'activity-gap-label':''}" data-from="${d.from||d.iso}" data-to="${d.to||d.iso}" x="${dataX(i)}" y="${height-12}" text-anchor="middle">${label}</text>`;
@@ -1899,9 +1901,16 @@ async function jumpToActivityRecord(recordRow) {
   window.setTimeout(() => target.classList.remove("record-jump-highlight"), 1500);
 }
 
-async function jumpToActivityRange(from,to){
+async function jumpToActivityRange(from,to,role=""){
   const a=parseDateInput(from.replaceAll('-','/')),b=parseDateInput(to.replaceAll('-','/'));if(!a||!b)return;
   ["filterRole","filterJob","filterDutyType","filterImagePresence","filterKeyword"].forEach(id=>{const field=$(id);if(field)field.value="";});
+  const roleFilter=$("filterRole");
+  if(roleFilter){
+    if(role && ![...roleFilter.options].some(option=>option.value===role)){
+      const option=document.createElement("option");option.value=role;option.textContent=role;roleFilter.appendChild(option);
+    }
+    roleFilter.value=role;
+  }
   $("filterDateFrom").value=formatDateText(a);$("filterDateTo").value=formatDateText(b);setContentTab("records");
   if(!currentWorkbook)return;
   await renderRecordHistory(currentWorkbook);
@@ -1920,6 +1929,13 @@ $("dailyTrendChart")?.addEventListener("click", event => {
 }, true);
 
 $("historySection")?.addEventListener("click",event=>{
+  const chartMark=event.target.closest(".activity-pie-slice[data-role], .activity-pie-center-hit, .activity-bar-group[data-role]");
+  if(chartMark){
+    event.preventDefault();
+    event.stopPropagation();
+    jumpToActivityRange(chartMark.dataset.from,chartMark.dataset.to,chartMark.dataset.role||"");
+    return;
+  }
   const dutyViewButton=event.target.closest("#activityChartToolbar button[data-duty-view]");if(dutyViewButton){dailyDutyMode=dutyViewButton.dataset.dutyView;renderDailyTrend(historyRecords);return;}
   const chartButton=event.target.closest(".daily-trend-switch button[data-chart]");if(chartButton){dailyTrendMode=chartButton.dataset.chart;document.querySelectorAll(".daily-trend-switch button[data-chart]").forEach(b=>{const active=b===chartButton;b.classList.toggle("active",active);b.setAttribute("aria-pressed",String(active));});renderDailyTrend(historyRecords);return;}
   const periodButton=event.target.closest(".activity-period-switch button[data-period]");if(periodButton){activityPeriod=periodButton.dataset.period;document.querySelectorAll(".activity-period-switch button").forEach(b=>b.classList.toggle("active",b===periodButton));$("activityDayPreset").hidden=activityPeriod!=="day";$("activityCustomDate").hidden=activityPeriod!=="day"||$("activityDayPreset").value!=="custom";renderDailyTrend(historyRecords);return;}

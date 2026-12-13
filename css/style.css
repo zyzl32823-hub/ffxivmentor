@@ -4846,6 +4846,9 @@ select option {
   filter: brightness(1.15);
   opacity: .9;
 }
+.activity-pie-center-hit {
+  cursor: pointer;
+}
 .activity-pie-center {
   fill: var(--panel);
 }
