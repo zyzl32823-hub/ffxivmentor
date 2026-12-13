@@ -1659,18 +1659,34 @@ function renderActivityPie(records, date) {
     const rowA = Number(a.recordRow), rowB = Number(b.recordRow);
     return Number.isFinite(rowA) && Number.isFinite(rowB) && rowA && rowB ? rowA - rowB : 0;
   });
-  const counts = { 坦克: 0, 治疗: 0, DPS: 0 };
+  // 按记录中实际保存的职能动态统计：未填写归入“未知”，Jobs 表中的自定义职能也会单独显示。
+  const roleCounts = new Map();
   dayRecords.forEach(record => {
-    if (Object.prototype.hasOwnProperty.call(counts, record.role)) counts[record.role]++;
+    const roleName = String(record.role || '').trim() || '未知';
+    roleCounts.set(roleName, (roleCounts.get(roleName) || 0) + 1);
   });
   const total = dayRecords.length;
   if (!total) return '<div class="activity-empty">暂无记录</div>';
 
-  const roles = [
-    { name: '坦克', key: 'tank', color: '#315f9c', value: counts.坦克 },
-    { name: '治疗', key: 'healer', color: '#39845a', value: counts.治疗 },
-    { name: 'DPS', key: 'dps', color: '#b94b4b', value: counts.DPS }
-  ].filter(role => role.value > 0);
+  const standardRoleOrder = ['坦克', '治疗', 'DPS'];
+  const customRoleColors = ['#8a68ad', '#b07845', '#4d8c91', '#a45f83', '#718b4d', '#647db0', '#ad765f', '#568b70'];
+  const customRoles = [...roleCounts.keys()]
+    .filter(name => !standardRoleOrder.includes(name) && name !== '未知')
+    .sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  const roleDefinitions = [
+    { name: '坦克', key: 'tank', color: '#315f9c' },
+    { name: '治疗', key: 'healer', color: '#39845a' },
+    { name: 'DPS', key: 'dps', color: '#b94b4b' },
+    ...customRoles.map((name, index) => ({
+      name,
+      key: 'custom',
+      color: customRoleColors[index % customRoleColors.length]
+    })),
+    { name: '未知', key: 'unknown', color: '#858585' }
+  ];
+  const roles = roleDefinitions
+    .filter(role => roleCounts.has(role.name))
+    .map(role => ({ ...role, value: roleCounts.get(role.name) }));
 
   // SVG 固定使用正方形 viewBox，几何尺寸与 CSS 展示尺寸完全解耦。
   const cx = 60, cy = 60, radius = 54, innerRadius = 27;
@@ -1692,7 +1708,7 @@ function renderActivityPie(records, date) {
   }).join('');
 
   const legend = roles.map(role =>
-    `<div class="activity-day-legend-item role-${role.key}"><span>${role.name}</span><b>${role.value}次</b></div>`
+    `<div class="activity-day-legend-item role-${role.key}" style="color:${role.color}"><span>${escapeActivityText(role.name)}</span><b>${role.value}次</b></div>`
   ).join('');
 
   const dutyRecords = dayRecords.filter(record => String(record.duty || '').trim());
