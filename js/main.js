@@ -3,8 +3,8 @@
  * 页面交互、Excel 文件记忆、职业/副本匹配、记录写入和图片归档。
  */
 let selectedFileHandle = null;
-let deployedStickerMemoryCache = null;
-let deployedStickerMemoryCacheAt = 0;
+window.__ffxivDeployedStickerMemoryCache = window.__ffxivDeployedStickerMemoryCache ?? null;
+window.__ffxivDeployedStickerMemoryCacheAt = window.__ffxivDeployedStickerMemoryCacheAt ?? 0;
 let lastWorkbookLoadError = null;
 let connectionSelectionVersion = 0;
 let projectDirectoryHandle = null;
@@ -2184,29 +2184,29 @@ function encodeGithubRawPath(path) {
   return path.split("/").map(encodeURIComponent).join("/");
 }
 function readCachedDeployedStickerTree() {
-  if (deployedStickerMemoryCache && Date.now() - deployedStickerMemoryCacheAt < deployedStickerCacheMaxAge) {
-    return deployedStickerMemoryCache;
+  if (window.__ffxivDeployedStickerMemoryCache && Date.now() - window.__ffxivDeployedStickerMemoryCacheAt < deployedStickerCacheMaxAge) {
+    return window.__ffxivDeployedStickerMemoryCache;
   }
   try {
     const cached = JSON.parse(localStorage.getItem(deployedStickerCacheKey) || "null");
     if (cached && Array.isArray(cached.categories)) {
-      deployedStickerMemoryCache = cached.categories;
-      deployedStickerMemoryCacheAt = Number(cached.savedAt) || 0;
-      return deployedStickerMemoryCache;
+      window.__ffxivDeployedStickerMemoryCache = cached.categories;
+      window.__ffxivDeployedStickerMemoryCacheAt = Number(cached.savedAt) || 0;
+      return window.__ffxivDeployedStickerMemoryCache;
     }
   } catch (_) {}
   return null;
 }
 function saveDeployedStickerCache(categories) {
-  deployedStickerMemoryCache = categories;
-  deployedStickerMemoryCacheAt = Date.now();
+  window.__ffxivDeployedStickerMemoryCache = categories;
+  window.__ffxivDeployedStickerMemoryCacheAt = Date.now();
   try {
-    localStorage.setItem(deployedStickerCacheKey, JSON.stringify({savedAt:deployedStickerMemoryCacheAt, categories}));
+    localStorage.setItem(deployedStickerCacheKey, JSON.stringify({savedAt:window.__ffxivDeployedStickerMemoryCacheAt, categories}));
   } catch (_) {}
 }
 async function readDeployedBasicCategories() {
   const cached = readCachedDeployedStickerTree();
-  if (cached && Date.now() - deployedStickerMemoryCacheAt < deployedStickerCacheMaxAge) return cached;
+  if (cached && Date.now() - window.__ffxivDeployedStickerMemoryCacheAt < deployedStickerCacheMaxAge) return cached;
   try {
     // 一次读取整个仓库文件树，避免逐个分类请求 GitHub Contents API 导致请求数量迅速累积。
     const response = await fetch(stickerRepositoryTreeApi, {
