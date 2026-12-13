@@ -386,7 +386,9 @@ async function restoreWorkbookCellStyles(outputBytes, styleSnapshot, workbook) {
       const address = xmlAttr(tag, "r");
       if (!address) return tag;
       existingAddresses.add(address);
-      const id = originalMap[address];
+      // 新增记录可能写入原本为空、但没有被 SheetJS 载入的单元格。
+      // 写入阶段会把模板样式放到 __ffxivStyleId，优先于原坐标样式表。
+      const id = sheet[address]?.__ffxivStyleId || originalMap[address];
       const withoutStyle = tag.replace(/\s+s=["'][^"']*["']/g, "");
       return id ? withoutStyle.replace(/>$/, ` s="${id}">`) : withoutStyle;
     });
@@ -698,6 +700,37 @@ function displayRecordDate(value) {
     if (match) { y=Number(match[1]); m=Number(match[2]); d=Number(match[3]); }
   }
   return y ? `${y}/${String(m).padStart(2,"0")}/${String(d).padStart(2,"0")}` : String(value || "");
+}
+
+// Records「日期」列按 Excel 单元格原始值读取，不依赖 sheet_to_json 的自动格式化。
+// Excel 日期本质上是序列号；1900/1904 日期系统由工作簿元数据决定。
+// SheetJS 在 cellDates=true 时通常会转换成 Date，但自定义日期格式未被识别时仍可能保留数字。
+function readRecordDateValue(workbook, sheet, rowIndex, columnIndex) {
+  const address = XLSX.utils.encode_cell({ r: rowIndex, c: columnIndex });
+  const cell = sheet[address];
+  if (!cell || cell.v === undefined || cell.v === null || cell.v === "") return "";
+
+  if (cell.v instanceof Date && !Number.isNaN(cell.v.getTime())) return displayRecordDate(cell.v);
+
+  if (typeof cell.v === "number" && Number.isFinite(cell.v)) {
+    const date1904 = Boolean(workbook?.Workbook?.WBProps?.date1904);
+    const parsed = XLSX.SSF.parse_date_code(cell.v, { date1904 });
+    if (parsed && parsed.y > 0 && parsed.m > 0 && parsed.d > 0) {
+      return `${parsed.y}/${String(parsed.m).padStart(2, "0")}/${String(parsed.d).padStart(2, "0")}`;
+    }
+  }
+
+  for (const candidate of [cell.v, cell.w]) {
+    const text = String(candidate ?? "").trim();
+    const match = text.match(/^(\d{4})\s*[年./-]\s*(\d{1,2})\s*[月./-]\s*(\d{1,2})\s*日?/);
+    if (match) {
+      const date = validDate(Number(match[1]), Number(match[2]), Number(match[3]));
+      if (date) return formatDateText(date);
+    }
+    const parsed = parseDateInput(text);
+    if (parsed) return formatDateText(parsed);
+  }
+  return String(cell.v ?? "");
 }
 
 let viewerImages = [];
@@ -1063,7 +1096,7 @@ async function saveRecordEdit(record, editor) {
     const cellValue = column => {
       const cell = sheet[XLSX.utils.encode_cell({r:rowIndex, c:column})];
       if (!cell || cell.v == null) return "";
-      if (column === indexes["日期"]) return displayRecordDate(cell.v);
+      if (column === indexes["日期"]) return readRecordDateValue(workbook, sheet, rowIndex, column);
       return String(cell.v).trim();
     };
     const unchanged =
@@ -1240,7 +1273,7 @@ async function renderRecordHistory(workbook) {
   // 普通筛选、排序和视图切换直接使用内存记录，避免反复解析整本工作簿。
   try {
     if (historyWorkbookCache !== workbook) {
-      const { rows, indexes } = getRecordSheet(workbook);
+      const { rows, indexes, sheet } = getRecordSheet(workbook);
       const imageRowsById = new Map();
       const imageSheet = workbook.Sheets["Images"];
       if (imageSheet) {
@@ -1264,7 +1297,7 @@ async function renderRecordHistory(workbook) {
         return {
           // Excel 首行是表头，因此 rows 中的偏移 + 1 就是工作表零基行号。
           recordRow: rowOffset + 1,
-          count: row[indexes["次数"]], date: row[indexes["日期"]], job: roleOnly ? "" : jobName,
+          count: row[indexes["次数"]], date: readRecordDateValue(workbook, sheet, rowOffset + 1, indexes["日期"]), job: roleOnly ? "" : jobName,
           role: roleOnly || jobInfo.role || "", roleOnly: Boolean(roleOnly),
           duty: dutyName, level: dutyInfo.level ?? "", type: dutyInfo.type || "", comment: row[indexes["感言"]],
           images: (imageRowsById.get(String(row[indexes["次数"]])) || []).sort((a,b) => a.order-b.order)
@@ -2633,6 +2666,29 @@ function compactDataRows(sheet, dataColumns, headerRow = 0) {
   });
   return { count: savedRows.length, lastRow: headerRow + savedRows.length };
 }
+// 给新记录明确继承 Records 工作表的单元格样式。
+// 优先使用目标空白格原有样式；目标格没有独立样式时，按列向上寻找最近的样式模板。
+// 这样即使新增操作替换了原本的空白单元格对象，也不会丢掉该格的格式。
+function applyNewRecordRowStyles(sheet, rowIndexes, indexes, styleSnapshot) {
+  const styleMap = styleSnapshot?.maps?.Records || {};
+  const columns = [...new Set(Object.values(indexes).filter(Number.isInteger))];
+  for (const rowIndex of rowIndexes) {
+    for (const column of columns) {
+      const address = XLSX.utils.encode_cell({r:rowIndex,c:column});
+      const cell = sheet[address];
+      if (!cell) continue;
+      let styleId = styleMap[address];
+      if (!styleId) {
+        for (let row = rowIndex - 1; row >= 1; row--) {
+          const candidate = styleMap[XLSX.utils.encode_cell({r:row,c:column})];
+          if (candidate) { styleId = candidate; break; }
+        }
+      }
+      if (styleId) cell.__ffxivStyleId = styleId;
+    }
+  }
+}
+
 function writeRowsAfterLastData(sheet, rowsToWrite, dataColumns, headerRow = 0) {
   if (!rowsToWrite.length) return [];
   // 同时修复旧版本已写到远端行的记录，再计算真正的新增位置。
@@ -2909,12 +2965,14 @@ async function saveRecord(options = {}) {
     }
 
     let shiftedImagePathsToDelete = [];
+    let newRecordRowIndexes;
     if (insertAtCount !== null) {
-      insertRecordRows(recordsSheet, indexes, startCount, newRows);
+      newRecordRowIndexes = insertRecordRows(recordsSheet, indexes, startCount, newRows);
       shiftedImagePathsToDelete = await shiftImageRecordIds(workbook, startCount, quantity, createdImageNames);
     } else {
-      writeRowsAfterLastData(recordsSheet, newRows, Object.values(indexes), 0);
+      newRecordRowIndexes = writeRowsAfterLastData(recordsSheet, newRows, Object.values(indexes), 0);
     }
+    applyNewRecordRowStyles(recordsSheet, newRecordRowIndexes, indexes, styleSnapshot);
     if (date) {
       const {rows} = getRecordSheet(workbook);
       for (let i=1; i<rows.length; i++) {
@@ -3010,6 +3068,7 @@ function insertRecordRows(sheet, indexes, startCount, rowsToInsert) {
   });
   range.e.r = endRow + rowsToInsert.length;
   sheet["!ref"] = XLSX.utils.encode_range(range);
+  return Array.from({length:rowsToInsert.length}, (_,offset) => insertRow + offset);
 }
 
 async function shiftImageRecordIds(workbook, startCount, amount, createdImageNames) {
