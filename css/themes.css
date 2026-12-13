@@ -1598,12 +1598,3 @@
   background: transparent;
   color: var(--gold-bright);
 }
-
-
-/* 项目 Wiki 入口：主题层仅负责文字颜色。 */
-:root[data-theme="dark"] .wiki-link { color: #f0c96a; }
-:root[data-theme="dark"] .wiki-link:hover { color: #ffe39a; }
-:root[data-theme="light"] .wiki-link { color: #a34d00; }
-:root[data-theme="light"] .wiki-link:hover { color: #713300; }
-:root[data-theme="white"] .wiki-link { color: #a04b00; }
-:root[data-theme="white"] .wiki-link:hover { color: #713300; }

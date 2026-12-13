@@ -56,7 +56,6 @@ button:disabled {
   cursor: not-allowed;
 }
 .page {
-  position: relative;
   width: min(calc(100% - 40px), 1440px);
   max-width: 1440px;
   margin: 28px auto 24px;
@@ -1372,11 +1371,6 @@ footer {
   .page {
     width: min(calc(100% - 28px), 2600px);
   }
-  .wiki-link {
-    top: -20px;
-    right: 1px;
-    font-size: 12px;
-  }
   .record-history.card-view {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2358,28 +2352,6 @@ tr.record-jump-highlight > td {
   justify-content: space-between;
   gap: 20px;
 }
-.wiki-link {
-  position: absolute;
-  top: -22px;
-  right: 2px;
-  display: inline-block;
-  max-width: calc(100% - 8px);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.25;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-  white-space: nowrap;
-  transition: color .16s ease, opacity .16s ease;
-}
-.wiki-link:hover {
-  text-decoration-thickness: 2px;
-}
-.wiki-link:focus-visible {
-  outline: 2px solid var(--gold-dark);
-  outline-offset: 3px;
-}
 .page-heading .intro {
   margin-bottom: 24px;
 }
@@ -2530,10 +2502,6 @@ tr.record-jump-highlight > td {
   .content-tab {
     min-width: 0;
     padding-inline: 13px;
-  }
-  .page-heading-tools {
-    align-self: flex-start;
-    gap: 6px;
   }
   .theme-menu-wrap {
     align-self: flex-end;
