@@ -1,38 +1,14 @@
-/* FF14 U+E0E0–U+E0E9：用 SVG Mask 替换空心方框数字，颜色继承所在文字。 */
-.xiv-hollow-number {
-  display: inline-block;
-  width: 1em;
-  height: 1em;
-  line-height: 1;
-  vertical-align: -0.12em;
-  flex: 0 0 auto;
-  background-color: currentColor;
-  -webkit-mask-image: var(--xiv-hollow-number-mask);
-  mask-image: var(--xiv-hollow-number-mask);
-  -webkit-mask-position: center;
-  mask-position: center;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-size: contain;
-  mask-size: contain;
-}
-.xiv-hollow-number[data-code="E0E0"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e0.svg"); }
-.xiv-hollow-number[data-code="E0E1"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e1.svg"); }
-.xiv-hollow-number[data-code="E0E2"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e2.svg"); }
-.xiv-hollow-number[data-code="E0E3"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e3.svg"); }
-.xiv-hollow-number[data-code="E0E4"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e4.svg"); }
-.xiv-hollow-number[data-code="E0E5"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e5.svg"); }
-.xiv-hollow-number[data-code="E0E6"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e6.svg"); }
-.xiv-hollow-number[data-code="E0E7"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e7.svg"); }
-.xiv-hollow-number[data-code="E0E8"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e8.svg"); }
-.xiv-hollow-number[data-code="E0E9"] { --xiv-hollow-number-mask: url("../assets/icons/hollow-numbers/e0e9.svg"); }
-
-
-/* 感言编辑器使用专用字形字体：字符本身仍是原生文本，选区颜色由浏览器正常处理。 */
+/* FF14 补充字形：只补齐原 FFXIV 字体缺少的 U+E0E0–U+E0E9。 */
 @font-face {
-  font-family: "FF14HollowNumbers";
+  font-family: "FFXIV Hollow Numbers";
   src: url("../assets/fonts/hollow-numbers.ttf") format("truetype");
   font-style: normal;
   font-weight: normal;
-  font-display: block;
+  font-display: swap;
+  unicode-range: U+E0E0-E0E9;
+}
+
+/* 逐字符回退：FFXIV Local 有字形时继续用原字体，只有缺失的十个字符才使用补充字体。 */
+body {
+  font-family: "FFXIV Local", "FFXIV Hollow Numbers", system-ui, -apple-system, "Microsoft YaHei", sans-serif;
 }

@@ -2285,11 +2285,6 @@ function commentPlainText(editor) {
     if (node.nodeType === Node.TEXT_NODE) { output += node.nodeValue || ""; return; }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     if (node.matches("img.inline-sticker")) { output += `{${node.dataset.stickerCode || "sticker"}}`; return; }
-    if (node.matches(".xiv-hollow-number[data-code]")) {
-      const code = Number.parseInt(node.dataset.code, 16);
-      output += Number.isFinite(code) ? String.fromCharCode(code) : "";
-      return;
-    }
     if (node.tagName === "BR") { output += "\n"; return; }
     for (const child of node.childNodes) walk(child);
     if (["DIV","P"].includes(node.tagName) && node.nextSibling) output += "\n";
@@ -2609,9 +2604,6 @@ async function openStickerPicker(editor, trigger) {
   stickerPicker.style.top = `${top}px`;
 }
 function bindStickerEditor(editor) {
-  // 特殊字符始终保留为原生文本节点；专用字体负责绘制图标，选择和复制不经过 DOM 包装节点。
-  const existingFontStack = getComputedStyle(editor).fontFamily;
-  editor.style.fontFamily = `"FF14HollowNumbers", ${existingFontStack}`;
   editor.addEventListener("keydown", event => {
     if (event.isComposing || (event.key !== " " && event.key !== "Enter")) return;
     const selection = window.getSelection();
