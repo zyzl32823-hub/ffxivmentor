@@ -3,6 +3,9 @@
  * 页面交互、Excel 文件记忆、职业/副本匹配、记录写入和图片归档。
  */
 let selectedFileHandle = null;
+let deployedStickerMemoryCache = null;
+let deployedStickerMemoryCacheAt = 0;
+let lastWorkbookLoadError = null;
 let connectionSelectionVersion = 0;
 let projectDirectoryHandle = null;
 let loadedWorkbookData = null;
@@ -443,7 +446,7 @@ async function connectFromRememberedProject(requestPermission = false) {
   if (permission !== "granted" && requestPermission) permission = await projectDirectoryHandle.requestPermission({ mode: "readwrite" });
   if (permission !== "granted") return false;
   const loaded = await loadSelectedWorkbook();
-  if (!loaded) return false;
+  if (!loaded) throw (lastWorkbookLoadError || new Error("项目文件读取失败，请检查 Excel 文件及项目目录。"));
   $("projectFolderName").textContent = `项目：${projectDirectoryHandle.name}`;
   return true;
 }
@@ -492,7 +495,13 @@ async function loadSelectedWorkbook() {
   try {
     if (!window.XLSX) throw new Error("没有加载内置 Excel 解析库，请确认 vendor/xlsx.full.min.js 文件完整且未被删除。");
     $("readStatus").textContent = "正在读取…";
-    await loadCustomStickers();
+    lastWorkbookLoadError = null;
+    // 表情包属于附加功能：即使远程/本地表情加载失败，也不能阻断 Excel 读取。
+    try {
+      await loadCustomStickers();
+    } catch (stickerError) {
+      console.warn("加载表情包失败，不影响 Excel 读取：", stickerError);
+    }
     const snapshot = await readWorkbookSnapshot();
     selectedFileHandle = snapshot.handle;
     const file = snapshot.file;
@@ -509,7 +518,12 @@ async function loadSelectedWorkbook() {
     $("saveStatus").textContent = "无未保存修改";
     updateSaveAvailability();
     return true;
-  } catch (error) { showError(error); return false; }
+  } catch (error) {
+    lastWorkbookLoadError = error;
+    console.error("读取项目 Excel 失败：", error);
+    showError(error);
+    return false;
+  }
 }
 
 function setContentTab(tab) {
@@ -2043,8 +2057,6 @@ const stickerCodePattern = /^[a-zA-Z0-9_\-\u4e00-\u9fff]{1,40}$/;
 const stickerRepositoryTreeApi = "https://api.github.com/repos/zyzl32823-hub/ffxivmentor/git/trees/main?recursive=1";
 const deployedStickerCacheKey = "ffxivmentor-deployed-basic-stickers-v2";
 const deployedStickerCacheMaxAge = 30 * 60 * 1000;
-let deployedStickerMemoryCache = null;
-let deployedStickerMemoryCacheAt = 0;
 function allBasicStickers() { return basicStickerCategories.flatMap(category => category.stickers); }
 function allAvailableStickers() { return [...allBasicStickers(), ...customStickers]; }
 function commentPlainText(editor) {
