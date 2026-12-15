@@ -59,6 +59,11 @@
           <button id="chooseProjectButton">选择项目文件夹</button>
           <button id="reloadButton" disabled>重新读取</button>
           <button id="clearCacheButton" type="button">清除缓存</button>
+          <span class="auto-upload-help-wrap">
+            <button id="autoUploadTestButton" type="button" aria-expanded="false" aria-controls="autoImportActions">自动上传（测试）</button>
+            <button id="autoUploadHelpButton" class="auto-upload-help-button" type="button" aria-label="自动上传说明" aria-expanded="false" aria-controls="autoUploadHelpPopup" title="自动上传说明">?</button>
+            <span id="autoUploadHelpPopup" class="auto-upload-help-popup" role="tooltip" hidden>基于RouletteRecorder插件，选择插件产生的数据.csv以实现持续写入导随记录（非导随记录和完成情况不为true的记录将被忽略）。</span>
+          </span>
         </div>
         <div class="connection-info">
           <span id="fileName">Excel：项目文件夹/data/</span>
@@ -66,6 +71,11 @@
           <span id="readStatus" class="status">未连接</span>
           <span id="saveStatus" class="status">未保存</span>
           <span id="lastSaved">上次保存：暂无</span>
+        </div>
+        <div class="actions auto-import-actions" id="autoImportActions" hidden>
+          <button id="choosePluginFileButton" type="button">选择文件</button>
+          <button id="toggleAutoImportButton" type="button" disabled>开始自动监视</button>
+          <span id="autoImportStatus" class="status">未选择文件</span>
         </div>
         <div id="summary" hidden></div><div id="warnings" hidden></div>
         <table id="jobsTable" hidden><tbody></tbody></table>
@@ -231,6 +241,31 @@
         <div class="import-dialog-footer">
           <div class="import-number-control"><label for="importStartNumber">导入起始编号</label><input id="importStartNumber" type="number" min="1" step="1"></div>
           <button id="confirmImportButton" type="button" class="action-button" disabled>导入所选记录</button>
+        </div>
+      </section>
+    </dialog>
+
+    <dialog id="autoImportInitDialog" class="import-dialog-backdrop" aria-labelledby="autoImportInitTitle">
+      <section class="import-dialog" role="dialog" aria-modal="true" aria-labelledby="autoImportInitTitle">
+        <div class="import-dialog-heading">
+          <h2 id="autoImportInitTitle">首次匹配已导入记录</h2>
+          <button id="closeAutoImportInitButton" class="import-dialog-close" type="button" aria-label="关闭">×</button>
+        </div>
+        <div class="import-dialog-toolbar">
+          <span id="autoImportInitSummary" class="import-file-name">正在匹配记录……</span>
+        </div>
+        <div class="import-preview" id="autoImportInitPreview" aria-label="可能已经导入的记录">
+          <div id="autoImportInitEmpty" class="import-preview-empty" hidden></div>
+          <div id="autoImportInitTableWrap" class="import-preview-table-wrap" hidden>
+            <table class="import-preview-table">
+              <thead><tr><th>日期</th><th>职业</th><th>副本</th><th class="import-check-column">已导入</th></tr></thead>
+              <tbody id="autoImportInitTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="import-dialog-footer">
+          <span class="import-file-name">取消勾选匹配错误的记录</span>
+          <button id="confirmAutoImportInitButton" type="button" class="action-button">确认匹配并开始监视</button>
         </div>
       </section>
     </dialog>

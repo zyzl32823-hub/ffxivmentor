@@ -134,6 +134,12 @@ p {
   align-items: center;
   gap: 8px;
 }
+.management-panel .actions .auto-upload-help-wrap {
+  margin-left: auto;
+}
+.management-panel .actions #autoUploadTestButton {
+  margin-left: 0;
+}
 .actions button, .sort-button, .image-picker-label {
   min-height: 36px;
   padding: 7px 14px;
@@ -161,6 +167,66 @@ p {
 .management-panel .actions #restoreConnectionButton:hover:not(:disabled) {
   background: #403a2d;
   color: var(--gold-bright);
+}
+/* 自动上传说明：紧贴测试按钮的小型问号与浮窗。 */
+.auto-upload-help-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.management-panel .actions .auto-upload-help-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  min-width: 17px;
+  height: 17px;
+  min-height: 17px;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font: 600 11px/1 Arial, sans-serif;
+  text-align: center;
+  cursor: pointer;
+}
+.management-panel .actions .auto-upload-help-button:hover {
+  color: var(--gold);
+  background: transparent;
+}
+.auto-upload-help-popup {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(290px, calc(100vw - 48px));
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 5px 18px rgb(0 0 0 / 22%);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.6;
+  white-space: normal;
+}
+.auto-upload-help-popup[hidden] {
+  display: none !important;
+}
+.auto-import-actions {
+  margin-top: 12px;
+}
+/* .actions 使用 display:flex，会覆盖浏览器默认的 hidden 样式；显式隐藏自动导入行。 */
+.auto-import-actions[hidden] {
+  display: none !important;
+}
+.auto-import-actions #autoImportStatus {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: .92rem;
 }
 .status {
   color: var(--gold);

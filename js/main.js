@@ -87,6 +87,7 @@ const DB_NAME = "ff14-duty-manager";
 const STORE_NAME = "settings";
 const HANDLE_KEY = "excelFileHandle";
 const PROJECT_KEY = "projectDirectoryHandle";
+const PLUGIN_KEY = "pluginJsonFileHandle";
 let insertAtCount = null;
 
 function openHandleDatabase() {
@@ -134,8 +135,15 @@ $("chooseProjectButton").addEventListener("click", async () => {
       id: "ff14-project-folder", mode: "readwrite",
       ...(projectDirectoryHandle ? { startIn: projectDirectoryHandle } : {})
     });
+    if (autoImportBusy) { alert("自动导入正在处理记录，请稍后再切换项目文件夹。"); return; }
     if (hasUnsavedChanges && !confirm("切换项目文件夹会放弃当前尚未保存的修改，确定继续吗？")) return;
     connectionSelectionVersion++;
+    stopAutoImportMonitor();
+    pluginJsonFileHandle = null;
+    autoImportHistory = null;
+    autoImportLastFingerprint = "";
+    autoImportLastForcedCheckAt = 0;
+    await deleteHandle(PLUGIN_KEY);
     projectDirectoryHandle = folderHandle;
     selectedFileHandle = null;
     await saveHandle(PROJECT_KEY, projectDirectoryHandle);
@@ -682,6 +690,7 @@ async function loadSelectedWorkbook() {
     $("readStatus").textContent = `已连接`;
     $("saveStatus").textContent = "无未保存修改";
     updateSaveAvailability();
+    await restoreAutoImportForProject();
     return true;
   } catch (error) { showError(error); return false; }
 }
@@ -3221,6 +3230,531 @@ $("clearFormButton").addEventListener("click", () => { if (hasUnsavedChanges && 
 
 const importDialog = $("importDialog");
 let importPreviewRows = [];
+
+// 自动导入：插件文件句柄保存在 IndexedDB；通过定时读取文件快照检测变化。
+let pluginJsonFileHandle = null;
+let autoImportTimer = null;
+let autoImportBusy = false;
+let autoImportHistory = null;
+let autoImportLastFingerprint = "";
+let autoImportLastForcedCheckAt = 0;
+let autoImportGeneration = 0;
+let autoImportInitCandidates = [];
+const AUTO_IMPORT_INTERVAL = 2500;
+
+$("autoUploadTestButton").addEventListener("click", () => {
+  const button = $("autoUploadTestButton");
+  const controls = $("autoImportActions");
+  const willShow = controls.hidden;
+  controls.hidden = !willShow;
+  button.setAttribute("aria-expanded", String(willShow));
+});
+
+const autoUploadHelpButton = $("autoUploadHelpButton");
+const autoUploadHelpPopup = $("autoUploadHelpPopup");
+autoUploadHelpButton.addEventListener("click", (event) => {
+  event.stopPropagation();
+  const willShow = autoUploadHelpPopup.hidden;
+  autoUploadHelpPopup.hidden = !willShow;
+  autoUploadHelpButton.setAttribute("aria-expanded", String(willShow));
+});
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".auto-upload-help-wrap")) {
+    autoUploadHelpPopup.hidden = true;
+    autoUploadHelpButton.setAttribute("aria-expanded", "false");
+  }
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !autoUploadHelpPopup.hidden) {
+    autoUploadHelpPopup.hidden = true;
+    autoUploadHelpButton.setAttribute("aria-expanded", "false");
+    autoUploadHelpButton.focus();
+  }
+});
+
+function setAutoImportStatus(message, isError = false) {
+  const status = $("autoImportStatus");
+  if (!status) return;
+  status.textContent = message;
+  status.classList.toggle("warning", Boolean(isError));
+  status.classList.toggle("status", !isError);
+}
+function updateAutoImportControls() {
+  const toggle = $("toggleAutoImportButton");
+  if (!toggle) return;
+  toggle.disabled = !pluginJsonFileHandle;
+  toggle.textContent = autoImportTimer ? "暂停自动监视" : "开始自动监视";
+}
+function stopAutoImportMonitor() {
+  if (autoImportTimer) clearInterval(autoImportTimer);
+  autoImportTimer = null;
+  autoImportGeneration++;
+  updateAutoImportControls();
+}
+function startAutoImportMonitor() {
+  if (autoImportTimer || !pluginJsonFileHandle) return;
+  autoImportTimer = setInterval(() => pollPluginJsonFile(false), AUTO_IMPORT_INTERVAL);
+  updateAutoImportControls();
+  pollPluginJsonFile(true);
+}
+function parsePluginJsonText(sourceText) {
+  let records;
+  try { records = JSON.parse(sourceText); }
+  catch (_) {
+    try { records = JSON.parse(`[${sourceText}]`); }
+    catch { throw new Error("不支持的 JSON 文件格式。"); }
+  }
+  if (!Array.isArray(records)) {
+    if (records && typeof records === "object") records = [records];
+    else throw new Error("不支持的 JSON 文件格式。");
+  }
+  if (!records.every(record => record && typeof record === "object" && !Array.isArray(record))) {
+    throw new Error("不支持的 JSON 文件格式。");
+  }
+  return records;
+}
+function isEligiblePluginRecord(record) {
+  return /随机任务\s*[:：]?\s*指导者任务/.test(String(record?.RouletteType ?? ""))
+    && record?.IsCompleted !== false
+    && String(record?.IsCompleted).trim().toLowerCase() !== "false";
+}
+function normalizeIdentityText(value) {
+  return String(value ?? "").normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+}
+function normalizeIdentityDate(value) {
+  const raw = String(value ?? "").normalize("NFKC").trim();
+  const explicit = raw.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (explicit) return `${explicit[1]}/${explicit[2].padStart(2, "0")}/${explicit[3].padStart(2, "0")}`;
+  const date = importDateValue(value);
+  return normalizeIdentityText(date).replace(/[.-]/g, "/");
+}
+function normalizeIdentityTime(value) {
+  const text = String(value ?? "").normalize("NFKC").trim();
+  const match = text.match(/(?:^|[T\s])(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (match) return `${match[1].padStart(2, "0")}:${match[2]}:${(match[3] || "00").padStart(2, "0")}`;
+  return normalizeIdentityText(text);
+}
+function pluginRecordIdentityFields(record) {
+  return [
+    normalizeIdentityText(record?.RouletteType),
+    normalizeIdentityDate(record?.Date),
+    normalizeIdentityTime(record?.StartedAt),
+    normalizeIdentityTime(record?.EndedAt),
+    normalizeIdentityText(record?.ContentName),
+    normalizeIdentityText(record?.JobName)
+  ];
+}
+async function getPluginRecordHash(record) {
+  if (!globalThis.crypto?.subtle) throw new Error("当前浏览器环境不支持 SHA-256，无法安全启用自动去重。请使用最新版 Chrome 或 Edge。 ");
+  const payload = JSON.stringify(pluginRecordIdentityFields(record));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+function pluginRecordToImportRow(record) {
+  return {
+    date: importDateValue(record.Date),
+    job: canonicalImportName(record.JobName, loadedWorkbookData?.jobs || []),
+    duty: canonicalImportName(record.ContentName, loadedWorkbookData?.duties || []),
+    comment: "",
+    imageText: "",
+    _sourceRecord: record
+  };
+}
+async function getProjectDataDirectoryForImport() {
+  if (!projectDirectoryHandle) throw new Error("请先连接项目文件夹。");
+  await requestRW(projectDirectoryHandle);
+  return projectDirectoryHandle.getDirectoryHandle("data");
+}
+async function readAutoImportHistory() {
+  const dataDir = await getProjectDataDirectoryForImport();
+  let handle;
+  try { handle = await dataDir.getFileHandle("import-history.json"); }
+  catch (error) { if (error.name === "NotFoundError") return null; throw error; }
+  const file = await handle.getFile();
+  let parsed;
+  try { parsed = JSON.parse(await file.text()); }
+  catch { throw new Error("data/import-history.json 格式损坏。为避免重复导入，自动监视已暂停，请勿删除或覆盖该文件。"); }
+  if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.imported)) {
+    throw new Error("data/import-history.json 内容不符合当前版本格式。为避免重复导入，自动监视已暂停。");
+  }
+  return { version: 1, imported: new Set(parsed.imported.filter(value => typeof value === "string")) };
+}
+async function writeAutoImportHistory(history) {
+  const dataDir = await getProjectDataDirectoryForImport();
+  const handle = await dataDir.getFileHandle("import-history.json", { create: true });
+  const content = JSON.stringify({ version: 1, imported: Array.from(history.imported) }, null, 2);
+  const writable = await handle.createWritable();
+  try { await writable.write(content); await writable.close(); }
+  catch (error) { try { await writable.abort(); } catch (_) {} throw error; }
+  const verified = JSON.parse(await (await handle.getFile()).text());
+  const verifiedIds = new Set(Array.isArray(verified.imported) ? verified.imported : []);
+  if (verifiedIds.size !== history.imported.size || Array.from(history.imported).some(id => !verifiedIds.has(id))) {
+    throw new Error("导入历史写入后核验失败。");
+  }
+}
+function getPluginMatchKey(record) {
+  const row = pluginRecordToImportRow(record);
+  const parts = [normalizeIdentityDate(row.date), normalizeIdentityText(row.job), normalizeIdentityText(row.duty)];
+  return parts.every(Boolean) ? JSON.stringify(parts) : "";
+}
+function getWorkbookMatchSequence() {
+  if (!currentWorkbook) return [];
+  const { rows, indexes } = getRecordSheet(currentWorkbook);
+  const result = [];
+  for (let index = 1; index < rows.length; index++) {
+    const row = rows[index] || [];
+    const record = {
+      Date: row[indexes["日期"]],
+      JobName: row[indexes["职业"]],
+      ContentName: row[indexes["副本名"]]
+    };
+    const key = getPluginMatchKey(record);
+    if (key) result.push({ key, excelRow: index + 1 });
+  }
+  return result;
+}
+function findLongestOrderedPluginMatches(pluginRecords, workbookRecords) {
+  const pluginPositions = new Map();
+  pluginRecords.forEach((record, index) => {
+    const key = getPluginMatchKey(record);
+    if (!key) return;
+    if (!pluginPositions.has(key)) pluginPositions.set(key, []);
+    pluginPositions.get(key).push(index);
+  });
+  let pairCount = 0;
+  for (const item of workbookRecords) pairCount += pluginPositions.get(item.key)?.length || 0;
+  const matches = [];
+  if (pairCount <= 500000) {
+    // Hunt–Szymanski：以最长公共子序列方式匹配，保留双方记录的先后顺序。
+    const tails = [], tailNodes = [];
+    for (let excelIndex = 0; excelIndex < workbookRecords.length; excelIndex++) {
+      const positions = pluginPositions.get(workbookRecords[excelIndex].key) || [];
+      for (let p = positions.length - 1; p >= 0; p--) {
+        const pluginIndex = positions[p];
+        let low = 0, high = tails.length;
+        while (low < high) {
+          const middle = (low + high) >> 1;
+          if (tails[middle] < pluginIndex) low = middle + 1;
+          else high = middle;
+        }
+        const node = { pluginIndex, excelIndex, previous: low > 0 ? tailNodes[low - 1] : null };
+        if (low === tails.length || pluginIndex < tails[low]) {
+          tails[low] = pluginIndex;
+          tailNodes[low] = node;
+        }
+      }
+    }
+    let node = tailNodes.length ? tailNodes[tailNodes.length - 1] : null;
+    while (node) { matches.push({ pluginIndex: node.pluginIndex, excelIndex: node.excelIndex }); node = node.previous; }
+    matches.reverse();
+  } else {
+    // 极端重复数据时避免构造过大的匹配图，改用有界前瞻的顺序匹配。
+    let i = 0, j = 0;
+    while (i < workbookRecords.length && j < pluginRecords.length) {
+      if (workbookRecords[i].key === getPluginMatchKey(pluginRecords[j])) {
+        matches.push({ pluginIndex: j, excelIndex: i }); i++; j++; continue;
+      }
+      let nextPlugin = -1, nextExcel = -1;
+      for (let step = 1; step <= 80 && j + step < pluginRecords.length; step++) {
+        if (workbookRecords[i].key === getPluginMatchKey(pluginRecords[j + step])) { nextPlugin = step; break; }
+      }
+      for (let step = 1; step <= 80 && i + step < workbookRecords.length; step++) {
+        if (workbookRecords[i + step].key === getPluginMatchKey(pluginRecords[j])) { nextExcel = step; break; }
+      }
+      if (nextPlugin >= 0 && (nextExcel < 0 || nextPlugin <= nextExcel)) j += nextPlugin;
+      else if (nextExcel >= 0) i += nextExcel;
+      else { i++; j++; }
+    }
+  }
+  return matches;
+}
+function openAutoImportInitialization(pluginRecords) {
+  const workbookRecords = getWorkbookMatchSequence();
+  const matches = findLongestOrderedPluginMatches(pluginRecords, workbookRecords);
+  autoImportInitCandidates = matches.map(match => pluginRecords[match.pluginIndex]);
+  autoImportInitSourceRecords = pluginRecords;
+  const body = $("autoImportInitTableBody");
+  body.replaceChildren();
+  autoImportInitCandidates.forEach((record, index) => {
+    const row = pluginRecordToImportRow(record);
+    const tr = document.createElement("tr");
+    for (const key of ["date", "job", "duty"]) {
+      const td = document.createElement("td");
+      td.textContent = String(row[key] || "");
+      tr.append(td);
+    }
+    const checkCell = document.createElement("td");
+    checkCell.className = "import-check-column";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = true;
+    checkbox.className = "import-row-check auto-import-match-check";
+    checkbox.dataset.index = String(index);
+    checkCell.append(checkbox);
+    tr.append(checkCell);
+    body.append(tr);
+  });
+  $("autoImportInitSummary").textContent = `找到 ${matches.length} 条可能已经导入的记录。请取消勾选匹配错误的记录。`;
+  $("autoImportInitEmpty").hidden = matches.length > 0;
+  $("autoImportInitEmpty").textContent = "没有找到可匹配的旧记录。确认后，插件文件中的记录将作为待导入记录处理。";
+  $("autoImportInitTableWrap").hidden = matches.length === 0;
+  if (!$("autoImportInitDialog").open) $("autoImportInitDialog").showModal();
+  document.documentElement.classList.add("import-dialog-open");
+  document.body.classList.add("import-dialog-open");
+}
+function closeAutoImportInitialization() {
+  if ($("autoImportInitDialog").open) $("autoImportInitDialog").close();
+  document.documentElement.classList.remove("import-dialog-open");
+  document.body.classList.remove("import-dialog-open");
+}
+$("closeAutoImportInitButton").addEventListener("click", closeAutoImportInitialization);
+$("autoImportInitDialog").addEventListener("click", event => { if (event.target === $("autoImportInitDialog")) closeAutoImportInitialization(); });
+$("autoImportInitDialog").addEventListener("close", () => {
+  document.documentElement.classList.remove("import-dialog-open");
+  document.body.classList.remove("import-dialog-open");
+});
+$("confirmAutoImportInitButton").addEventListener("click", async () => {
+  const button = $("confirmAutoImportInitButton");
+  button.disabled = true;
+  const originalText = button.textContent;
+  button.textContent = "正在保存匹配结果……";
+  try {
+    const selected = autoImportInitCandidates.filter((record, index) => $("autoImportInitTableBody").querySelector(`.auto-import-match-check[data-index="${index}"]`)?.checked);
+    const history = { version: 1, imported: new Set() };
+    for (const record of selected) history.imported.add(await getPluginRecordHash(record));
+    await writeAutoImportHistory(history);
+    autoImportHistory = history;
+    autoImportLastFingerprint = "";
+    closeAutoImportInitialization();
+    setAutoImportStatus(`已确认 ${selected.length} 条旧记录，自动监视已启动`);
+    startAutoImportMonitor();
+  } catch (error) {
+    setAutoImportStatus(`初始化失败：${error.message || error}`, true);
+    alert(error.message || String(error));
+  } finally {
+    button.textContent = originalText;
+    button.disabled = false;
+  }
+});
+async function prepareAutoImportForHandle(requestPermission = false) {
+  if (!pluginJsonFileHandle) throw new Error("请先选择插件文件。");
+  if (!projectDirectoryHandle || !currentWorkbook) throw new Error("请先连接项目文件夹并读取 Excel。");
+  let permission = await pluginJsonFileHandle.queryPermission({ mode: "read" });
+  if (permission !== "granted" && requestPermission) permission = await pluginJsonFileHandle.requestPermission({ mode: "read" });
+  if (permission !== "granted") {
+    setAutoImportStatus("插件文件需要重新授权", true);
+    updateAutoImportControls();
+    return;
+  }
+  const file = await pluginJsonFileHandle.getFile();
+  if (!/\.json$/i.test(file.name)) throw new Error("所选文件不是 JSON 文件。");
+  const records = parsePluginJsonText(await file.text()).filter(isEligiblePluginRecord);
+  const history = await readAutoImportHistory();
+  if (!history) {
+    stopAutoImportMonitor();
+    autoImportHistory = null;
+    openAutoImportInitialization(records);
+    setAutoImportStatus(`已读取 ${records.length} 条有效记录，等待确认首次匹配`);
+    return;
+  }
+  autoImportHistory = history;
+  autoImportLastFingerprint = "";
+  startAutoImportMonitor();
+  setAutoImportStatus("自动监视已启动");
+}
+$("choosePluginFileButton").addEventListener("click", async () => {
+  if (!window.showOpenFilePicker) {
+    alert("当前浏览器不支持选择并持续读取本地文件。请使用最新版 Chrome 或 Edge。");
+    return;
+  }
+  if (!projectDirectoryHandle || !currentWorkbook) {
+    alert("请先连接项目文件夹并读取 Excel。");
+    return;
+  }
+  try {
+    const handles = await window.showOpenFilePicker({ id: "ff14-plugin-json", multiple: false });
+    const handle = handles[0];
+    if (!handle) return;
+    stopAutoImportMonitor();
+    pluginJsonFileHandle = handle;
+    autoImportHistory = null;
+    autoImportLastFingerprint = "";
+    autoImportLastForcedCheckAt = 0;
+    await saveHandle(PLUGIN_KEY, pluginJsonFileHandle);
+    updateAutoImportControls();
+    await prepareAutoImportForHandle(true);
+  } catch (error) {
+    if (error.name !== "AbortError") setAutoImportStatus(`选择失败：${error.message || error}`, true);
+  }
+});
+$("toggleAutoImportButton").addEventListener("click", async () => {
+  if (autoImportTimer) {
+    stopAutoImportMonitor();
+    setAutoImportStatus("自动监视已暂停");
+    return;
+  }
+  try {
+    if (!pluginJsonFileHandle) throw new Error("请先选择插件文件。");
+    await prepareAutoImportForHandle(true);
+  } catch (error) { setAutoImportStatus(`无法启动：${error.message || error}`, true); }
+});
+async function restoreAutoImportForProject() {
+  if (!projectDirectoryHandle || !currentWorkbook) return;
+  if (!pluginJsonFileHandle) {
+    try { pluginJsonFileHandle = await getHandle(PLUGIN_KEY); }
+    catch (_) { pluginJsonFileHandle = null; }
+  }
+  if (!pluginJsonFileHandle) { updateAutoImportControls(); return; }
+  updateAutoImportControls();
+  if (autoImportTimer) return;
+  try {
+    const permission = await pluginJsonFileHandle.queryPermission({ mode: "read" });
+    if (permission !== "granted") {
+      setAutoImportStatus("插件文件待授权，点击「开始自动监视」恢复", true);
+      return;
+    }
+    const history = await readAutoImportHistory();
+    if (!history) {
+      setAutoImportStatus("等待首次匹配，请点击「开始自动监视」");
+      return;
+    }
+    autoImportHistory = history;
+    autoImportLastFingerprint = "";
+    autoImportLastForcedCheckAt = 0;
+    startAutoImportMonitor();
+  } catch (error) {
+    setAutoImportStatus(`恢复监视失败：${error.message || error}`, true);
+  }
+}
+function findLastOccupiedWorksheetRow(sheet) {
+  let lastRow = 0;
+  for (const [address, cell] of Object.entries(sheet || {})) {
+    if (!/^[A-Z]+\d+$/i.test(address) || !isCellDataPresent(cell)) continue;
+    const decoded = XLSX.utils.decode_cell(address);
+    if (decoded.r > lastRow) lastRow = decoded.r;
+  }
+  return lastRow;
+}
+async function appendAutoImportedRecords(records) {
+  if (!records.length) return;
+  if (hasUnsavedChanges) throw new Error("当前表单还有未保存修改，自动导入暂缓；保存或清空当前编辑后会自动继续。");
+  const { backupDir } = await getProjectFolders();
+  const snapshot = await readWorkbookSnapshot();
+  const workbook = XLSX.read(snapshot.bytes, { type: "array", cellDates: true });
+  const styleSnapshot = await captureWorkbookCellStyles(workbook, snapshot.bytes);
+  const { sheet, indexes } = getRecordSheet(workbook);
+  const firstRow = findLastOccupiedWorksheetRow(sheet) + 1;
+  let nextCount = getNextRecordCount(workbook);
+  const previousRow = Math.max(0, firstRow - 1);
+  const columns = Object.values(indexes);
+  records.forEach((record, offset) => {
+    const rowIndex = firstRow + offset;
+    const values = {
+      "日期": importDateValue(record.Date),
+      "次数": nextCount++,
+      "职业": canonicalImportName(record.JobName, loadedWorkbookData?.jobs || []),
+      "副本名": canonicalImportName(record.ContentName, loadedWorkbookData?.duties || []),
+      "感言": ""
+    };
+    for (const [header, column] of Object.entries(indexes)) {
+      const value = values[header];
+      const address = XLSX.utils.encode_cell({ r: rowIndex, c: column });
+      const previousAddress = XLSX.utils.encode_cell({ r: previousRow, c: column });
+      const previousCell = sheet[previousAddress];
+      const styleId = previousCell?.s ?? styleSnapshot.maps?.Records?.[previousAddress];
+      const cell = typeof value === "number" ? { t: "n", v: value } : { t: "s", v: String(value ?? "") };
+      if (Number.isInteger(styleId) && styleId > 0) cell.s = styleId;
+      sheet[address] = cell;
+    }
+  });
+  const range = XLSX.utils.decode_range(sheet["!ref"] || "A1:A1");
+  range.e.r = Math.max(range.e.r, firstRow + records.length - 1);
+  range.e.c = Math.max(range.e.c, ...columns);
+  sheet["!ref"] = XLSX.utils.encode_range(range);
+  await writeBackup(backupDir, snapshot.file, snapshot.bytes);
+  const output = XLSX.write(workbook, { bookType: "xlsx", type: "array", cellDates: true });
+  await writeWorkbookBytes(output, snapshot, styleSnapshot, workbook);
+  await recordTableModification(records.length);
+  await loadSelectedWorkbook();
+  $("saveStatus").textContent = "自动导入已保存";
+  $("lastSaved").textContent = `上次保存：${new Date().toLocaleString()}`;
+}
+async function pollPluginJsonFile(forceRead = false) {
+  if (autoImportBusy || !autoImportTimer || !pluginJsonFileHandle || !autoImportHistory) return;
+  const generation = autoImportGeneration;
+  const fileHandle = pluginJsonFileHandle;
+  const history = autoImportHistory;
+  autoImportBusy = true;
+  try {
+    const permission = await fileHandle.queryPermission({ mode: "read" });
+    if (generation !== autoImportGeneration) return;
+    if (permission !== "granted") {
+      stopAutoImportMonitor();
+      setAutoImportStatus("插件文件授权已失效，点击「开始自动监视」重新授权", true);
+      return;
+    }
+    const firstFile = await fileHandle.getFile();
+    if (generation !== autoImportGeneration) return;
+    const firstFingerprint = `${firstFile.lastModified}:${firstFile.size}`;
+    const forceContentCheck = forceRead || Date.now() - autoImportLastForcedCheckAt >= 15000;
+    if (!forceContentCheck && firstFingerprint === autoImportLastFingerprint) return;
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const stableFile = await fileHandle.getFile();
+    if (generation !== autoImportGeneration) return;
+    const stableFingerprint = `${stableFile.lastModified}:${stableFile.size}`;
+    if (firstFingerprint !== stableFingerprint) {
+      setAutoImportStatus("插件文件正在写入，稍后重新检查");
+      return;
+    }
+    const sourceText = await stableFile.text();
+    autoImportLastForcedCheckAt = Date.now();
+    let allRecords;
+    try { allRecords = parsePluginJsonText(sourceText); }
+    catch (error) {
+      setAutoImportStatus("插件文件可能尚未写入完成，稍后重试");
+      return;
+    }
+    const eligible = allRecords.filter(isEligiblePluginRecord);
+    const newRecords = [];
+    const pendingHashes = new Set();
+    for (const record of eligible) {
+      const hash = await getPluginRecordHash(record);
+      if (generation !== autoImportGeneration) return;
+      if (!history.imported.has(hash) && !pendingHashes.has(hash)) {
+        pendingHashes.add(hash);
+        newRecords.push({ record, hash });
+      }
+    }
+    if (!newRecords.length) {
+      autoImportLastFingerprint = stableFingerprint;
+      setAutoImportStatus(`自动监视中 · ${eligible.length} 条记录 · 暂无新增`);
+      return;
+    }
+    if (generation !== autoImportGeneration || !autoImportTimer) return;
+    if (hasUnsavedChanges) {
+      setAutoImportStatus(`发现 ${newRecords.length} 条新增记录，等待当前编辑保存后追加`);
+      return;
+    }
+    setAutoImportStatus(`发现 ${newRecords.length} 条新增记录，正在追加到最后……`);
+    await appendAutoImportedRecords(newRecords.map(item => item.record));
+    for (const item of newRecords) history.imported.add(item.hash);
+    try { await writeAutoImportHistory(history); }
+    catch (historyError) {
+      stopAutoImportMonitor();
+      setAutoImportStatus(`记录已写入 Excel，但去重历史保存失败：${historyError.message || historyError}。请先处理历史文件，勿重新启动监视。`, true);
+      return;
+    }
+    if (generation !== autoImportGeneration) return;
+    autoImportHistory = history;
+    autoImportLastFingerprint = stableFingerprint;
+    setAutoImportStatus(`自动导入完成 · 新增 ${newRecords.length} 条 · 继续监视中`);
+  } catch (error) {
+    setAutoImportStatus(`自动监视遇到问题：${error.message || error}`, true);
+  } finally {
+    autoImportBusy = false;
+  }
+}
+
 function openImportDialog() {
   const latestCount = currentWorkbook ? getNextRecordCount(currentWorkbook) : 1;
   $("importStartNumber").value = String(Number.isFinite(latestCount) && latestCount > 0 ? latestCount : 1);
@@ -3381,31 +3915,8 @@ $("importFileInput").addEventListener("change", async event => {
     let rows = [];
     let jsonRecords = null;
     if (/\.json$/i.test(file.name)) {
-      const sourceText = await file.text();
-      try {
-        jsonRecords = JSON.parse(sourceText);
-      } catch (error) {
-        try { jsonRecords = JSON.parse(`[${sourceText}]`); }
-        catch { throw new Error("不支持的 JSON 文件格式。"); }
-      }
-      if (!Array.isArray(jsonRecords)) {
-        if (jsonRecords && typeof jsonRecords === "object") jsonRecords = [jsonRecords];
-        else throw new Error("不支持的 JSON 文件格式。");
-      }
-      if (!jsonRecords.every(record => record && typeof record === "object" && !Array.isArray(record))) {
-        throw new Error("不支持的 JSON 文件格式。");
-      }
-      importPreviewRows = jsonRecords
-        .filter(record => /随机任务\s*[:：]?\s*指导者任务/.test(String(record.RouletteType ?? "")))
-        .filter(record => record.IsCompleted !== false && String(record.IsCompleted).trim().toLowerCase() !== "false")
-        .map(record => ({
-          date: importDateValue(record.Date),
-          job: canonicalImportName(record.JobName, loadedWorkbookData?.jobs || []),
-          duty: canonicalImportName(record.ContentName, loadedWorkbookData?.duties || []),
-          comment: "",
-          imageText: ""
-        }))
-        .filter(item => [item.date, item.job, item.duty].some(value => String(value ?? "").trim() !== ""));
+      jsonRecords = parsePluginJsonText(await file.text());
+      importPreviewRows = jsonRecords.filter(isEligiblePluginRecord).map(record => pluginRecordToImportRow(record));
     } else if (/\.(xlsx|xls|csv|ods|tsv)$/i.test(file.name)) {
       const bytes = await file.arrayBuffer();
       const sourceBook = XLSX.read(bytes, {type:"array", cellDates:true});
@@ -3479,6 +3990,10 @@ $("confirmImportButton").addEventListener("click", async () => {
     const oldImagePaths = await shiftImageRecordIds(workbook, startCount, selected.length, createdFiles);
     const output = XLSX.write(workbook, {bookType:"xlsx", type:"array", cellDates:true});
     await writeWorkbookBytes(output, snapshot, styleSnapshot, workbook);
+    if (autoImportHistory && selected.some(item => item._sourceRecord)) {
+      for (const item of selected) if (item._sourceRecord) autoImportHistory.imported.add(await getPluginRecordHash(item._sourceRecord));
+      await writeAutoImportHistory(autoImportHistory);
+    }
     for (const path of oldImagePaths) { try { await removeProjectFile(path); } catch (cleanupError) { console.warn("旧图片文件清理失败：", path, cleanupError); } }
     await recordTableModification(selected.length);
     hasUnsavedChanges = false;
