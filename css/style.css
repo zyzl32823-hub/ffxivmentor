@@ -223,8 +223,8 @@ p {
   margin: 0;
 }
 .batch-save-row button {
-  min-height: 32px;
-  padding: 5px 11px;
+  min-height: 36px;
+  padding: 7px 14px;
 }
 .batch-save-row input {
   width: 64px;
@@ -3875,6 +3875,7 @@ select option {
   max-width: none !important;
   padding-left: 14px !important;
   padding-right: 14px !important;
+  line-height: inherit;
 }
 /* 第七十一阶段：仅恢复未开启职能颜色的卡片编辑器文件按钮文字；不改变按钮底色、边框或其他控件。 */
 .record-history.card-view:not(.role-color-enabled) > .record-item:not([data-role=""]) .record-editor input[type="file"]::file-selector-button {
@@ -5706,4 +5707,269 @@ select option {
   outline: none !important;
   outline-offset: 0 !important;
   box-shadow: none !important;
+}
+
+
+dialog.import-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 24px;
+  border: 0;
+  overflow: hidden;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: inherit;
+}
+dialog.import-dialog-backdrop[open] { display: flex; }
+dialog.import-dialog-backdrop::backdrop {
+  background: rgba(0, 0, 0, .58);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.import-preview-table-wrap[hidden],
+.import-preview-empty[hidden] { display: none !important; }
+.import-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(1120px, 94vw);
+  height: min(780px, 90vh);
+  min-height: 420px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 22px 70px rgba(0, 0, 0, .38);
+}
+.import-dialog-heading {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 54px;
+  padding: 8px 22px;
+  border: 0;
+}
+.import-dialog-heading h2 {
+  flex: 1 1 auto;
+  margin: 0;
+  text-align: left;
+  font-size: 1.55rem;
+  line-height: 1.3;
+}
+.import-dialog-close,
+.import-dialog-close:hover,
+.import-dialog-close:focus,
+.import-dialog-close:focus-visible {
+  display: inline-flex;
+  flex: 0 0 30px;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--text) !important;
+  box-shadow: none !important;
+  font-size: 27px;
+  font-weight: 300;
+  line-height: 1;
+  outline: none;
+}
+.import-dialog-close:hover { opacity: .65; }
+.import-dialog-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 22px;
+}
+.import-file-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.import-preview {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 22px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--bg);
+}
+.import-preview-empty { min-height: 100%; }
+.import-preview-table { width: 100%; margin: 0; border-collapse: collapse; table-layout: fixed; }
+/* 覆盖全局 table:not(.history-table) 的 12px 上下外边距，确保表头贴住预览框顶部。 */
+.import-preview .import-preview-table { margin: 0 !important; }
+.import-preview-table th,
+.import-preview-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.import-preview-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel-raised);
+}
+.import-preview-table td { background: transparent; }
+.import-preview-table .import-check-column { width: 76px; text-align: center; }
+.import-preview-table td.import-check-column { text-align: center; }
+.import-dialog-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 22px 14px;
+}
+.import-number-control { display: inline-flex; align-items: center; gap: 10px; }
+.import-dialog-footer label { font-weight: 600; }
+.import-dialog-footer .import-number-control input {
+  box-sizing: border-box;
+  width: 68px;
+  min-width: 68px;
+  max-width: 68px;
+  height: 30px;
+  min-height: 30px;
+  padding: 3px 6px;
+}
+html.import-dialog-open,
+body.import-dialog-open {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+@media (max-width: 640px) {
+  dialog.import-dialog-backdrop { padding: 10px; }
+  .import-dialog { width: 100%; height: 92vh; min-height: 360px; border-radius: 4px; }
+  .import-dialog-heading,
+  .import-dialog-toolbar,
+  .import-dialog-footer { padding-left: 14px; padding-right: 14px; }
+  .import-preview { margin-left: 14px; margin-right: 14px; }
+  .import-preview-table { min-width: 700px; }
+}
+
+/* 导入预览：编辑器直接融入单元格，不额外绘制输入框 */
+.import-preview-table td.import-editable-cell {
+  cursor: text;
+}
+.import-preview-table td.import-editable-cell:hover {
+  background: transparent;
+}
+.import-preview-table td.import-editable-cell:focus-within {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: -2px;
+}
+.import-cell-editor {
+  box-sizing: border-box;
+  text-decoration: none !important;
+  border-bottom: 0 !important;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 1.4em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  resize: none;
+}
+.import-cell-editor:focus,
+.import-cell-editor:focus-visible {
+  border: 0 !important;
+  border-bottom: 0 !important;
+  outline: 0 !important;
+  outline-offset: 0;
+  text-decoration: none !important;
+  background: transparent;
+  box-shadow: none !important;
+}
+.import-cell-editor::placeholder { color: var(--muted); opacity: .8; }
+.import-preview-table input.import-row-check {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--gold-dark);
+  border-radius: 3px;
+  background: var(--panel-raised);
+  color: #fff;
+  box-shadow: none !important;
+  transition: none !important;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.import-preview-table input.import-row-check:checked {
+  border-color: var(--gold-dark);
+  background: var(--gold-dark);
+}
+.import-preview-table input.import-row-check::before {
+  content: "";
+  display: block;
+  width: 8px;
+  height: 6px;
+  background: currentColor;
+  clip-path: polygon(0 42%, 17% 25%, 40% 55%, 84% 0, 100% 16%, 42% 100%);
+  opacity: 0;
+}
+.import-preview-table input.import-row-check:checked::before { opacity: 1; }
+.import-preview-table input.import-row-check:focus-visible { outline: 1px solid var(--gold-bright); outline-offset: 2px; }
+/* 复选框在所有主题下保持相同的尺寸、勾形和对齐，不继承普通输入框的底色/焦点阴影。 */
+:root .import-preview-table input.import-row-check {
+  background: var(--panel-raised) !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+:root .import-preview-table input.import-row-check:checked {
+  background: var(--gold-dark) !important;
+  border-color: var(--gold-dark) !important;
+}
+
+/* 保存与导入确认按钮共用同一套按钮规则，主题只改变颜色，不改变尺寸和排版。 */
+.action-button {
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+  line-height: normal;
+  box-shadow: none;
+}
+.action-button:hover:not(:disabled) {
+  background: var(--control-hover);
+  color: var(--gold);
 }

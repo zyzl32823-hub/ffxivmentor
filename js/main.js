@@ -3218,6 +3218,278 @@ async function recordTableModification(amount = 1) {
 }
 
 $("clearFormButton").addEventListener("click", () => { if (hasUnsavedChanges && !confirm("当前表单有未保存内容，确定清空吗？")) return; clearForm(true); });
+
+const importDialog = $("importDialog");
+let importPreviewRows = [];
+function openImportDialog() {
+  const latestCount = currentWorkbook ? getNextRecordCount(currentWorkbook) : 1;
+  $("importStartNumber").value = String(Number.isFinite(latestCount) && latestCount > 0 ? latestCount : 1);
+  if (!importDialog.open) importDialog.showModal();
+  document.documentElement.classList.add("import-dialog-open");
+  document.body.classList.add("import-dialog-open");
+}
+function closeImportDialog() {
+  if (importDialog.open) importDialog.close();
+  document.documentElement.classList.remove("import-dialog-open");
+  document.body.classList.remove("import-dialog-open");
+}
+$("openImportDialogButton").addEventListener("click", openImportDialog);
+$("closeImportDialogButton").addEventListener("click", closeImportDialog);
+importDialog.addEventListener("click", event => { if (event.target === importDialog) closeImportDialog(); });
+importDialog.addEventListener("close", () => {
+  document.documentElement.classList.remove("import-dialog-open");
+  document.body.classList.remove("import-dialog-open");
+});
+$("selectImportFileButton").addEventListener("click", () => $("importFileInput").click());
+function normalizeImportHeader(value) {
+  return String(value ?? "").normalize("NFKC").trim().toLowerCase().replace(/[\s_　-]/g, "");
+}
+function importHeaderIndex(headers, names) {
+  const normalized = headers.map(normalizeImportHeader);
+  for (const name of names) {
+    const index = normalized.indexOf(normalizeImportHeader(name));
+    if (index >= 0) return index;
+  }
+  for (const name of names) {
+    const key = normalizeImportHeader(name);
+    const index = normalized.findIndex(value => value && (value.includes(key) || key.includes(value)));
+    if (index >= 0) return index;
+  }
+  return -1;
+}
+function importNameMatch(value, items) {
+  const key = normalizeName(value);
+  if (!key) return false;
+  return (items || []).some(item => [item.name, ...(item.aliases || [])].some(name => normalizeName(name) === key));
+}
+function canonicalImportName(value, items) {
+  const key = normalizeName(value);
+  const match = (items || []).find(item => [item.name, ...(item.aliases || [])].some(name => normalizeName(name) === key));
+  return match ? match.name : String(value ?? "").trim();
+}
+function importSampleMatch(values, items) {
+  const candidates = values.map(value => String(value ?? "").trim()).filter(Boolean);
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+  return candidates.slice(0, 5).some(value => importNameMatch(value, items));
+}
+function importDateValue(value) {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return `${value.getFullYear()}/${String(value.getMonth()+1).padStart(2,"0")}/${String(value.getDate()).padStart(2,"0")}`;
+  }
+  if (typeof value === "number" && Number.isFinite(value) && value > 0 && value < 100000) {
+    const parsed = XLSX.SSF.parse_date_code(value);
+    if (parsed && parsed.y) return `${parsed.y}/${String(parsed.m).padStart(2,"0")}/${String(parsed.d).padStart(2,"0")}`;
+  }
+  const text = String(value ?? "").trim();
+  if (/^\d{5}(?:\.\d+)?$/.test(text)) {
+    const parsed = XLSX.SSF.parse_date_code(Number(text));
+    if (parsed && parsed.y) return `${parsed.y}/${String(parsed.m).padStart(2,"0")}/${String(parsed.d).padStart(2,"0")}`;
+  }
+  const parsed = parseDateInput(text);
+  return parsed ? formatDateText(parsed) : text;
+}
+function importLooksLikeDate(value) {
+  if (value instanceof Date) return !Number.isNaN(value.getTime());
+  const text = String(value ?? "").trim();
+  if (/^\d{5}(?:\.\d+)?$/.test(text)) return Boolean(XLSX.SSF.parse_date_code(Number(text)));
+  return Boolean(parseDateInput(text));
+}
+function detectImportTable(rows) {
+  const jobs = loadedWorkbookData?.jobs || [];
+  const duties = loadedWorkbookData?.duties || [];
+  const headerAliases = {
+    date: ["日期","记录日期","导随日期","时间","date","recorddate"],
+    job: ["职业","职业名称","使用职业","job","jobname"],
+    duty: ["副本名","副本名称","副本","任务名称","讨伐任务","内容名称","duty","dutyname"],
+    comment: ["感言","备注","感想","评论","评语","心得","comment","remark"],
+    taskType: ["任务类型","任务类别","任务分类"],
+    completion: ["有完成情况"]
+  };
+  let best = null;
+  const scanLimit = Math.min(rows.length, 40);
+  for (let headerRow = 0; headerRow < scanLimit; headerRow++) {
+    const headers = rows[headerRow] || [];
+    const dataRows = rows.slice(headerRow + 1).filter(row => row.some(value => String(value ?? "").trim() !== ""));
+    if (!dataRows.length) continue;
+    const columns = {};
+    for (const [kind, aliases] of Object.entries(headerAliases)) columns[kind] = importHeaderIndex(headers, aliases);
+    if (columns.job < 0 || columns.duty < 0) {
+      for (let col = 0; col < headers.length; col++) {
+        const sample = dataRows.slice(0, 30).map(row => row[col]);
+        if (columns.job < 0 && importSampleMatch(sample, jobs)) columns.job = col;
+        else if (columns.duty < 0 && importSampleMatch(sample, duties)) columns.duty = col;
+      }
+    }
+    if (columns.date < 0) {
+      for (let col = 0; col < headers.length; col++) {
+        if (dataRows.slice(0, 8).filter(row => importLooksLikeDate(row[col])).length >= 1) { columns.date = col; break; }
+      }
+    }
+    const score = [columns.date, columns.job, columns.duty, columns.comment].filter(index => index >= 0).length;
+    if (!best || score > best.score) best = { headerRow, headers, dataRows, columns, score };
+    if (score === 4) break;
+  }
+  if (!best || best.score < 3 || best.columns.job < 0 || best.columns.duty < 0) {
+    throw new Error("无法识别表头。请确认表格中有日期、职业和副本相关列；职业/副本列也支持通过现有数据库名称及外号识别。");
+  }
+  return best;
+}
+function renderImportPreview() {
+  const body = $("importPreviewTableBody"); body.replaceChildren();
+  importPreviewRows.forEach((row, index) => {
+    const tr = document.createElement("tr");
+    ["date", "job", "duty", "comment", "imageText"].forEach(key => {
+      const td = document.createElement("td");
+      td.textContent = String(row[key] || (key === "imageText" ? "—" : ""));
+      if (key !== "imageText") {
+        td.classList.add("import-editable-cell");
+        td.title = "点击编辑此项";
+        td.addEventListener("click", () => {
+          if (td.querySelector("input, textarea")) return;
+          const editor = document.createElement(key === "comment" ? "textarea" : "input");
+          editor.value = String(row[key] ?? "");
+          editor.className = "import-cell-editor";
+          if (key === "date") editor.placeholder = "YYYY/MM/DD";
+          td.replaceChildren(editor);
+          editor.focus();
+          const commit = () => { row[key] = editor.value.trim(); td.textContent = row[key]; };
+          editor.addEventListener("blur", commit, { once: true });
+          editor.addEventListener("keydown", event => {
+            if (event.key === "Enter" && (key !== "comment" || !event.shiftKey)) { event.preventDefault(); editor.blur(); }
+            if (event.key === "Escape") { editor.value = String(row[key] ?? ""); editor.blur(); }
+          });
+        });
+      }
+      tr.append(td);
+    });
+    const checkCell = document.createElement("td"); checkCell.className = "import-check-column";
+    const checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.checked = true; checkbox.className = "import-row-check"; checkbox.dataset.index = String(index); checkCell.append(checkbox); tr.append(checkCell); body.append(tr);
+  });
+  $("importPreviewEmpty").hidden = importPreviewRows.length > 0;
+  $("importPreviewTableWrap").hidden = importPreviewRows.length === 0;
+  $("confirmImportButton").disabled = importPreviewRows.length === 0;
+}
+$("importFileInput").addEventListener("change", async event => {
+  const file = event.target.files?.[0];
+  $("importFileName").textContent = file ? file.name : "尚未选择文件";
+  importPreviewRows = []; renderImportPreview();
+  if (!file) return;
+  try {
+    let rows = [];
+    let jsonRecords = null;
+    if (/\.json$/i.test(file.name)) {
+      const sourceText = await file.text();
+      try {
+        jsonRecords = JSON.parse(sourceText);
+      } catch (error) {
+        try { jsonRecords = JSON.parse(`[${sourceText}]`); }
+        catch { throw new Error("不支持的 JSON 文件格式。"); }
+      }
+      if (!Array.isArray(jsonRecords)) {
+        if (jsonRecords && typeof jsonRecords === "object") jsonRecords = [jsonRecords];
+        else throw new Error("不支持的 JSON 文件格式。");
+      }
+      if (!jsonRecords.every(record => record && typeof record === "object" && !Array.isArray(record))) {
+        throw new Error("不支持的 JSON 文件格式。");
+      }
+      importPreviewRows = jsonRecords
+        .filter(record => /随机任务\s*[:：]?\s*指导者任务/.test(String(record.RouletteType ?? "")))
+        .filter(record => record.IsCompleted !== false && String(record.IsCompleted).trim().toLowerCase() !== "false")
+        .map(record => ({
+          date: importDateValue(record.Date),
+          job: canonicalImportName(record.JobName, loadedWorkbookData?.jobs || []),
+          duty: canonicalImportName(record.ContentName, loadedWorkbookData?.duties || []),
+          comment: "",
+          imageText: ""
+        }))
+        .filter(item => [item.date, item.job, item.duty].some(value => String(value ?? "").trim() !== ""));
+    } else if (/\.(xlsx|xls|csv|ods|tsv)$/i.test(file.name)) {
+      const bytes = await file.arrayBuffer();
+      const sourceBook = XLSX.read(bytes, {type:"array", cellDates:true});
+      const sourceSheet = sourceBook.Sheets.Records || sourceBook.Sheets[sourceBook.SheetNames[0]];
+      if (!sourceSheet) throw new Error("文件中没有可读取的工作表。");
+      rows = XLSX.utils.sheet_to_json(sourceSheet, {header:1, defval:"", raw:true});
+      const detected = detectImportTable(rows);
+      const {dataRows, columns} = detected;
+      const taskTypeIndex = columns.taskType;
+      const completionIndex = columns.completion;
+      const hasRandomTaskMarker = taskTypeIndex >= 0 && dataRows.some(row => String(row[taskTypeIndex] ?? "").includes("随机任务"));
+      importPreviewRows = dataRows
+        .filter(row => {
+          if (hasRandomTaskMarker && !/随机任务\s*[:：]?\s*指导者任务/.test(String(row[taskTypeIndex] ?? ""))) return false;
+          if (completionIndex >= 0) {
+            const completion = String(row[completionIndex] ?? "").trim().toLowerCase();
+            if (["false", "0", "否", "未完成"].includes(completion)) return false;
+          }
+          return true;
+        })
+        .map(row => ({
+          date: columns.date >= 0 ? importDateValue(row[columns.date]) : "",
+          job: columns.job >= 0 ? canonicalImportName(row[columns.job], loadedWorkbookData?.jobs || []) : "",
+          duty: columns.duty >= 0 ? canonicalImportName(row[columns.duty], loadedWorkbookData?.duties || []) : "",
+          comment: columns.comment >= 0 ? String(row[columns.comment] ?? "").trim() : "",
+          imageText: ""
+        }))
+        .filter(item => [item.date, item.job, item.duty, item.comment].some(value => String(value ?? "").trim() !== ""));
+      if (!importPreviewRows.length) throw new Error("表格中没有符合导入条件的记录（随机任务仅保留指导者任务，完成情况为 false 的记录会跳过）。");
+      renderImportPreview();
+      $("importFileName").textContent = `${file.name} · 识别到表头第 ${detected.headerRow + 1} 行，共 ${importPreviewRows.length} 条记录`;
+      return;
+    } else {
+      throw new Error("不支持此文件类型。");
+    }
+    if (!importPreviewRows.length) throw new Error("文件中没有符合导入条件的指导者任务完成记录。");
+    renderImportPreview();
+    $("importFileName").textContent = `${file.name} · 共 ${importPreviewRows.length} 条记录`;
+  } catch (error) {
+    importPreviewRows = []; renderImportPreview();
+    $("importFileName").textContent = `${file.name}（读取失败：${error.message || error}）`;
+  }
+});
+$("confirmImportButton").addEventListener("click", async () => {
+  const selected = importPreviewRows.filter((row, index) => $("importPreviewTableBody").querySelector(`.import-row-check[data-index="${index}"]`)?.checked);
+  if (!selected.length) { alert("请至少勾选一条要导入的记录。"); return; }
+  if (!selectedFileHandle || !loadedWorkbookData || !currentWorkbook) { alert("请先连接项目文件夹并读取 Excel。"); return; }
+  const startCount = Number.parseInt($("importStartNumber").value, 10);
+  const nextCount = getNextRecordCount(currentWorkbook);
+  if (!Number.isInteger(startCount) || startCount < 1 || startCount > nextCount) { alert(`导入起始编号必须在 1 到 ${nextCount} 之间。`); return; }
+  if (!confirm(`确定从第 ${startCount} 次开始导入 ${selected.length} 条记录吗？`)) return;
+  const button = $("confirmImportButton"), originalText = button.textContent, createdFiles = [];
+  button.disabled = true; button.textContent = "正在导入……";
+  try {
+    const {backupDir} = await getProjectFolders();
+    const snapshot = await readWorkbookSnapshot();
+    const workbook = XLSX.read(snapshot.bytes, {type:"array", cellDates:true});
+    const styleSnapshot = await captureWorkbookCellStyles(workbook, snapshot.bytes);
+    const {sheet, indexes} = getRecordSheet(workbook);
+    const rowsToInsert = selected.map((item, offset) => {
+      const row = [];
+      row[indexes["日期"]] = item.date;
+      row[indexes["次数"]] = startCount + offset;
+      row[indexes["职业"]] = item.job;
+      row[indexes["副本名"]] = item.duty;
+      row[indexes["感言"]] = item.comment;
+      return row;
+    });
+    await writeBackup(backupDir, snapshot.file, snapshot.bytes);
+    insertRecordRows(sheet, indexes, startCount, rowsToInsert);
+    const oldImagePaths = await shiftImageRecordIds(workbook, startCount, selected.length, createdFiles);
+    const output = XLSX.write(workbook, {bookType:"xlsx", type:"array", cellDates:true});
+    await writeWorkbookBytes(output, snapshot, styleSnapshot, workbook);
+    for (const path of oldImagePaths) { try { await removeProjectFile(path); } catch (cleanupError) { console.warn("旧图片文件清理失败：", path, cleanupError); } }
+    await recordTableModification(selected.length);
+    hasUnsavedChanges = false;
+    await loadSelectedWorkbook();
+    $("saveStatus").textContent = "已保存";
+    $("lastSaved").textContent = `上次保存：${new Date().toLocaleString()}`;
+    setFormMessage(`已成功导入 ${selected.length} 条导随记录。`);
+    closeImportDialog();
+  } catch (error) { showError(error); }
+  finally { button.textContent = originalText; button.disabled = importPreviewRows.length === 0; }
+});
 function clearForm(markClean=true) {
   $("recordDate").value=""; $("recordDatePicker").value=""; $("jobInput").value=""; $("dutyInput").value=""; $("commentInput").replaceChildren(); $("imageInput").value="";
   selectedJob=null; selectedDuty=null; selectedImages=[];
