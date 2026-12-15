@@ -1663,39 +1663,45 @@ function activityRecordsForDate(records, date) {
 function escapeActivityText(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 }
-function renderActivityPie(records, date) {
+function renderActivityPie(records, date, options = {}) {
+  const staticExport = options.staticExport === true;
   const dayRecords = activityRecordsForDate(records, date).sort((a, b) => {
     const rowA = Number(a.recordRow), rowB = Number(b.recordRow);
     return Number.isFinite(rowA) && Number.isFinite(rowB) && rowA && rowB ? rowA - rowB : 0;
   });
-  // 按记录中实际保存的职能动态统计：未填写归入“未知”，Jobs 表中的自定义职能也会单独显示。
+  // 饼图可按职能或副本类型分组；导出第二种样式使用副本类型。
+  const groupByType = options.groupByType === true;
   const roleCounts = new Map();
   dayRecords.forEach(record => {
-    const roleName = String(record.role || '').trim() || '未知';
-    roleCounts.set(roleName, (roleCounts.get(roleName) || 0) + 1);
+    const name = groupByType
+      ? (String(record.type || '').trim() || '未分类')
+      : (String(record.role || '').trim() || '未知');
+    roleCounts.set(name, (roleCounts.get(name) || 0) + 1);
   });
   const total = dayRecords.length;
   if (!total) return '<div class="activity-empty">暂无记录</div>';
 
-  const standardRoleOrder = ['坦克', '治疗', 'DPS'];
-  const customRoleColors = ['#8a68ad', '#b07845', '#4d8c91', '#a45f83', '#718b4d', '#647db0', '#ad765f', '#568b70'];
-  const customRoles = [...roleCounts.keys()]
-    .filter(name => !standardRoleOrder.includes(name) && name !== '未知')
-    .sort((a, b) => a.localeCompare(b, 'zh-CN'));
-  const roleDefinitions = [
-    { name: '坦克', key: 'tank', color: '#315f9c' },
-    { name: '治疗', key: 'healer', color: '#39845a' },
-    { name: 'DPS', key: 'dps', color: '#b94b4b' },
-    ...customRoles.map((name, index) => ({
-      name,
-      key: 'custom',
-      color: customRoleColors[index % customRoleColors.length]
-    })),
-    { name: '未知', key: 'unknown', color: '#858585' }
-  ];
-  const roles = roleDefinitions
-    .filter(role => roleCounts.has(role.name))
-    .map(role => ({ ...role, value: roleCounts.get(role.name) }));
+  const customRoleColors = ['#315f9c', '#39845a', '#b94b4b', '#8a68ad', '#b07845', '#4d8c91', '#a45f83', '#718b4d', '#647db0', '#ad765f'];
+  let roleDefinitions;
+  if (groupByType) {
+    const typeOrder = ['迷宫','讨伐','大型','团队','高难','其他','未分类'];
+    const names = [...roleCounts.keys()].sort((a,b) => {
+      const ai = typeOrder.indexOf(a), bi = typeOrder.indexOf(b);
+      return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b,'zh-CN');
+    });
+    roleDefinitions = names.map((name,index) => ({name,key:'custom',color:chartColor({name},index,'type',dayRecords)}));
+  } else {
+    const standardRoleOrder = ['坦克', '治疗', 'DPS'];
+    const customRoles = [...roleCounts.keys()].filter(name => !standardRoleOrder.includes(name) && name !== '未知').sort((a,b) => a.localeCompare(b,'zh-CN'));
+    roleDefinitions = [
+      { name: '坦克', key: 'tank', color: '#315f9c' },
+      { name: '治疗', key: 'healer', color: '#39845a' },
+      { name: 'DPS', key: 'dps', color: '#b94b4b' },
+      ...customRoles.map((name,index) => ({name,key:'custom',color:customRoleColors[index % customRoleColors.length]})),
+      { name: '未知', key: 'unknown', color: '#858585' }
+    ];
+  }
+  const roles = roleDefinitions.filter(role => roleCounts.has(role.name)).map(role => ({...role,value:roleCounts.get(role.name)}));
 
   // SVG 固定使用正方形 viewBox，几何尺寸与 CSS 展示尺寸完全解耦。
   const cx = 60, cy = 60, radius = 54, innerRadius = 27;
@@ -1703,7 +1709,7 @@ function renderActivityPie(records, date) {
   const slices = roles.map(role => {
     const sweep = role.value / total * Math.PI * 2;
     if (roles.length === 1) {
-      return `<circle class="activity-pie-slice" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" data-role="${escapeActivityText(role.name)}" cx="${cx}" cy="${cy}" r="${(radius + innerRadius) / 2}" fill="none" stroke="${role.color}" stroke-width="${radius - innerRadius}"><title>${role.name} ${role.value} 次</title></circle>`;
+      return `<circle class="activity-pie-slice" ${staticExport ? "" : `data-from="${dateToISO(date)}" data-to="${dateToISO(date)}"`} data-role="${escapeActivityText(role.name)}" cx="${cx}" cy="${cy}" r="${(radius + innerRadius) / 2}" fill="none" stroke="${role.color}" stroke-width="${radius - innerRadius}"><title>${role.name} ${role.value} 次</title></circle>`;
     }
     const endAngle = angle + sweep;
     const x1 = cx + radius * Math.cos(angle), y1 = cy + radius * Math.sin(angle);
@@ -1711,7 +1717,7 @@ function renderActivityPie(records, date) {
     const ix2 = cx + innerRadius * Math.cos(endAngle), iy2 = cy + innerRadius * Math.sin(endAngle);
     const ix1 = cx + innerRadius * Math.cos(angle), iy1 = cy + innerRadius * Math.sin(angle);
     const largeArc = sweep > Math.PI ? 1 : 0;
-    const path = `<path class="activity-pie-slice" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" data-role="${escapeActivityText(role.name)}" d="M ${x1.toFixed(3)} ${y1.toFixed(3)} A ${radius} ${radius} 0 ${largeArc} 1 ${x2.toFixed(3)} ${y2.toFixed(3)} L ${ix2.toFixed(3)} ${iy2.toFixed(3)} A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${ix1.toFixed(3)} ${iy1.toFixed(3)} Z" fill="${role.color}"><title>${role.name} ${role.value} 次</title></path>`;
+    const path = `<path class="activity-pie-slice" ${staticExport ? "" : `data-from="${dateToISO(date)}" data-to="${dateToISO(date)}"`} data-role="${escapeActivityText(role.name)}" d="M ${x1.toFixed(3)} ${y1.toFixed(3)} A ${radius} ${radius} 0 ${largeArc} 1 ${x2.toFixed(3)} ${y2.toFixed(3)} L ${ix2.toFixed(3)} ${iy2.toFixed(3)} A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${ix1.toFixed(3)} ${iy1.toFixed(3)} Z" fill="${role.color}"><title>${role.name} ${role.value} 次</title></path>`;
     angle = endAngle;
     return path;
   }).join('');
@@ -1727,7 +1733,9 @@ function renderActivityPie(records, date) {
         const roleValue = String(record.role || '').trim();
         const role = roleClass[roleValue] || roleClass[roleValue.toLowerCase()] || 'unknown';
         const name = escapeActivityText(record.duty);
-        return `<li><button type="button" class="activity-duty-card role-${role}" data-record-row="${Number(record.recordRow) || 0}" title="跳转到这条导随记录：${name}"><span class="activity-duty-index">${index + 1}.</span><span class="activity-duty-name">${name}</span></button></li>`;
+        return staticExport
+          ? `<li><div class="activity-duty-card role-${role}"><span class="activity-duty-index">${index + 1}.</span><span class="activity-duty-name">${name}</span></div></li>`
+          : `<li><button type="button" class="activity-duty-card role-${role}" data-record-row="${Number(record.recordRow) || 0}" title="跳转到这条导随记录：${name}"><span class="activity-duty-index">${index + 1}.</span><span class="activity-duty-name">${name}</span></button></li>`;
       }).join('')
     : '<li class="activity-duty-empty">当天没有填写副本名称的记录</li>';
   const dutyRankings = countByValue(dutyRecords, record => record.duty).filter(item => item.name !== '未填写');
@@ -1741,19 +1749,21 @@ function renderActivityPie(records, date) {
     ? dutyRankings.map((item, index) => {
         const name = escapeActivityText(item.name);
         const row = Number(firstRecordByDuty.get(item.name)?.recordRow) || 0;
-        return `<li><button type="button" class="top-duty-row activity-day-duty-rank-row" data-record-row="${row}" title="${name}：${item.count} 次，点击跳转到对应记录"><span class="top-duty-rank">${String(index + 1).padStart(2, '0')}</span><span class="top-duty-name">${name}</span><span class="top-duty-track"><span style="width:${item.count / maxDutyCount * 100}%"></span></span><span class="top-duty-value">${item.count} 次</span></button></li>`;
+        return staticExport
+          ? `<li><div class="top-duty-row activity-day-duty-rank-row"><span class="top-duty-rank">${String(index + 1).padStart(2, '0')}</span><span class="top-duty-name">${name}</span><span class="top-duty-track"><span style="width:${item.count / maxDutyCount * 100}%"></span></span><span class="top-duty-value">${item.count} 次</span></div></li>`
+          : `<li><button type="button" class="top-duty-row activity-day-duty-rank-row" data-record-row="${row}" title="${name}：${item.count} 次，点击跳转到对应记录"><span class="top-duty-rank">${String(index + 1).padStart(2, '0')}</span><span class="top-duty-name">${name}</span><span class="top-duty-track"><span style="width:${item.count / maxDutyCount * 100}%"></span></span><span class="top-duty-value">${item.count} 次</span></button></li>`;
       }).join('')
     : '<li class="activity-duty-empty">当天没有填写副本名称的记录</li>';
   const dutyList = dailyDutyMode === 'bars'
     ? `<ol class="activity-day-duty-rankings">${dutyBars}</ol>`
     : `<ol>${dutyCards}</ol>`;
 
-  return `<div class="activity-day-layout">
-    <section class="activity-day-summary" aria-label="当日职能统计">
+  return `<div class="activity-day-layout${options.hidePie ? ' activity-day-layout-no-pie' : ''}">
+    ${options.hidePie ? '' : `<section class="activity-day-summary" aria-label="当日职能统计">
       <div class="activity-day-pie-wrap">
         <svg viewBox="0 0 120 120" class="activity-pie" role="img" aria-label="${dateToISO(date)} 共${total}次">
           ${slices}
-          <g class="activity-pie-center-hit" data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" role="button" tabindex="0" aria-label="仅筛选${dateToISO(date)}当日记录">
+          <g class="activity-pie-center-hit" ${staticExport ? "" : `data-from="${dateToISO(date)}" data-to="${dateToISO(date)}" role="button" tabindex="0" aria-label="仅筛选${dateToISO(date)}当日记录"`}>
             <circle class="activity-pie-center" cx="60" cy="60" r="${innerRadius - 1}" />
             <text x="60" y="57" text-anchor="middle" class="activity-pie-total">${total}</text>
             <text x="60" y="70" text-anchor="middle" class="activity-pie-unit">次</text>
@@ -1761,7 +1771,7 @@ function renderActivityPie(records, date) {
         </svg>
       </div>
       <div class="activity-day-legend">${legend}</div>
-    </section>
+    </section>`}
     <section class="activity-day-duties" aria-label="当日副本记录">
       <div class="activity-day-duties-heading"><h4>当日副本 <span>${dutyRecords.length}</span></h4></div>
       ${dutyList}
@@ -1846,6 +1856,10 @@ observeActivityPieSize();
 window.addEventListener("resize", updateActivityPieSize, { passive: true });
 
 function renderDailyTrend(records) {
+  const exportOpenButton = $("activityExportOpenButton");
+  const exportTriggerRow = exportOpenButton?.closest(".activity-export-trigger-row");
+  if (exportOpenButton) exportOpenButton.hidden = activityPeriod !== "day";
+  if (exportTriggerRow) exportTriggerRow.hidden = activityPeriod !== "day";
   const today=localDay(new Date()), preset=$("activityDayPreset"), custom=$("activityCustomDate");
   if(activityPeriod==="day"){
     const value=preset?.value||"today";
@@ -1992,6 +2006,239 @@ $("topDutiesExpandButton")?.addEventListener("click",()=>{
 });
 $("activityDayPreset")?.addEventListener("change",()=>{$("activityCustomDate").hidden=$("activityDayPreset").value!=="custom";if($("activityDayPreset").value!=="custom")renderDailyTrend(historyRecords);});
 $("activityCustomDate")?.addEventListener("change",()=>renderDailyTrend(historyRecords));
+
+// 当日记录图片导出：预览 DOM 与最终导出共用同一份结构和样式，避免预览/成图不一致。
+let activityExportStyle = "cards";
+function getActivityExportDate() {
+  const value = $("activityExportDate")?.value;
+  return value ? (parseDateInput(value.replaceAll("-", "/")) || localDay(new Date())) : localDay(new Date());
+}
+function getActivityExportRecords(date) {
+  return activityRecordsForDate(historyRecords, date).slice().sort((a, b) => {
+    const ra = Number(a.recordRow), rb = Number(b.recordRow);
+    return Number.isFinite(ra) && Number.isFinite(rb) ? ra - rb : 0;
+  });
+}
+function activityExportRoleClass(role) {
+  const value = String(role || "").trim();
+  const normalized = value.toLowerCase();
+  if (value.includes("坦克") || normalized === "tank") return "tank";
+  if (value.includes("治疗") || normalized === "healer") return "healer";
+  if (normalized === "dps" || value.includes("DPS")) return "dps";
+  return "unknown";
+}
+async function renderActivityExportPreview() {
+  const host = $("activityExportPreview");
+  if (!host) return;
+  const date = getActivityExportDate();
+  const records = getActivityExportRecords(date);
+  const iso = dateToISO(date);
+  const dateLabel = `${date.getFullYear()}年${date.getMonth()+1}月${date.getDate()}日`;
+  const total = records.length;
+  let content = "";
+  if (!total) {
+    content = '<div class="activity-export-empty">这一天还没有导随记录</div>';
+  } else if (activityExportStyle === "cards") {
+    const previousMode = dailyDutyMode;
+    dailyDutyMode = "cards";
+    content = `<div class="activity-export-existing-chart">${renderActivityPie(historyRecords, date, {staticExport:true})}</div>`;
+    dailyDutyMode = previousMode;
+  } else if (activityExportStyle === "bars") {
+    const previousMode = dailyDutyMode;
+    dailyDutyMode = "bars";
+    content = `<div class="activity-export-existing-chart activity-export-type-pie">${renderActivityPie(historyRecords, date, {staticExport:true, groupByType:true})}</div>`;
+    dailyDutyMode = previousMode;
+  } else if (activityExportStyle === "details") {
+    // 第三种保留现有记录条布局；序号为 Excel 中真实的导随次数。
+    content = `<div class="activity-export-strips${recordRoleColorEnabled ? " role-color-enabled" : ""}">${records.map((record, index) => `
+      <article class="activity-export-strip role-${activityExportRoleClass(record.role)}">
+        <span class="activity-export-strip-index">${escapeActivityText(record.count ?? index + 1)}</span>
+        <div class="activity-export-strip-main"><strong>${escapeActivityText(record.duty || "未填写副本")}</strong><span>${escapeActivityText(record.job || record.role || "未填写职业")}${record.role && record.job ? ` · ${escapeActivityText(record.role)}` : ""}</span></div>
+        <span class="activity-export-strip-type">${escapeActivityText(String(record.type || "").trim().slice(0,1) || "—")}</span>
+      </article>`).join("")}</div>`;
+  } else {
+    // 第四种沿用第三种记录条的视觉语言，重新组织为信息更完整的展开式记录卡，并加入感言。
+    const completeCards = await Promise.all(records.map(async record => {
+      const roleClass = activityExportRoleClass(record.role);
+      const type = String(record.type || "").trim().slice(0, 1);
+      const job = record.job || (record.roleOnly ? "" : "职业未填写");
+      const role = record.role || "职能未填写";
+      const level = record.level === "" || record.level == null ? "" : `Lv.${escapeActivityText(record.level)}`;
+      const commentNode = document.createElement("div");
+      commentNode.className = "activity-export-complete-comment";
+      if (record.comment) renderCommentContent(commentNode, record.comment);
+      const commentHtml = record.comment ? commentNode.innerHTML : "";
+      const imageUrls = await Promise.all((record.images || []).map(imageInfo => loadRecordImage(imageInfo.path)));
+      const imageHtml = imageUrls.filter(Boolean).map((src,index) => `<img class="activity-export-complete-image" src="${src}" alt="记录图片 ${index + 1}">`).join("");
+      return `<article class="activity-export-complete-card role-${roleClass}">
+        <div class="activity-export-complete-number">${escapeActivityText(record.count ?? "—")}</div>
+        <div class="activity-export-complete-body">
+          <header class="activity-export-complete-heading">${level ? `<span class="activity-export-complete-level">${level}</span>` : ""}<strong>${escapeActivityText(record.duty || "未填写副本")}</strong><i class="activity-export-complete-type">${escapeActivityText(type || "—")}</i></header>
+          <div class="activity-export-complete-meta"><span>${escapeActivityText(job)}</span><span>·</span><span>${escapeActivityText(role)}</span></div>
+        </div>
+        ${commentHtml ? `<div class="activity-export-complete-comment">${commentHtml}</div>` : ""}
+        ${imageHtml ? `<div class="activity-export-complete-images">${imageHtml}</div>` : ""}
+      </article>`;
+    }));
+    content = `<div class="activity-export-complete-list${recordRoleColorEnabled ? " role-color-enabled" : ""}">${completeCards.join("")}</div>`;
+  }
+  host.innerHTML = `<section class="activity-share-canvas" data-theme="${escapeActivityText(document.documentElement.dataset.theme || "dark")}">
+    <header class="activity-share-heading"><span class="activity-share-kicker">FFXIV · MENTOR RECORD</span><h3>导随记录</h3><p>${escapeActivityText(dateLabel)}</p><div class="activity-share-total"><strong>${total}</strong><span>次</span></div></header>
+    <main class="activity-share-content">${content}</main>
+    <footer class="activity-share-footer"><span>个人导随记录</span><span>${escapeActivityText(iso)}</span></footer>
+  </section>`;
+  // 将导出图片中的所有非 data: 图片资源内嵌为 data URL。
+  // 仅处理 blob: 会漏掉预设表情包等普通 URL 图片；这些跨源图片进入 SVG/Canvas 后会污染画布，
+  // 最终在 toBlob() 时触发 “Tainted canvases may not be exported”。
+  const exportImages = [...host.querySelectorAll(".activity-share-canvas img")];
+  const failedExportImages = [];
+  await Promise.all(exportImages.map(async img => {
+    const src = img.getAttribute("src") || img.src || "";
+    if (!src || /^data:/i.test(src)) return;
+    try {
+      const response = await fetch(src, { mode: "cors", credentials: "same-origin" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      const dataUrl = await new Promise((resolve,reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error("图片读取失败"));
+        reader.readAsDataURL(blob);
+      });
+      img.src = dataUrl;
+      await img.decode();
+    } catch (error) {
+      failedExportImages.push(src);
+      img.remove();
+      console.warn("导出图片资源无法内嵌，已跳过该图片：", src, error);
+    }
+  }));
+  // 确保剩余图片全部解码完成后再生成预览，避免 SVG 截图时资源尚未就绪。
+  await Promise.all([...host.querySelectorAll(".activity-share-canvas img")].map(img =>
+    img.decode().catch(error => { console.warn("导出图片解码失败：", img.src, error); img.remove(); })
+  ));
+  const status = $("activityExportStatus");
+  if (status) status.textContent = failedExportImages.length
+    ? `共 ${total} 条记录；${failedExportImages.length} 张图片因无法读取而未纳入导出`
+    : (total ? `共 ${total} 条记录` : "暂无记录，仍可导出空白日期卡片");
+}
+let activityExportScrollState = null;
+function lockActivityExportPageScroll() {
+  if (activityExportScrollState) return;
+  const body = document.body;
+  const html = document.documentElement;
+  const scrollY = window.scrollY || window.pageYOffset || 0;
+  activityExportScrollState = {
+    scrollY,
+    body: { position: body.style.position, top: body.style.top, width: body.style.width, overflow: body.style.overflow },
+    htmlOverflow: html.style.overflow
+  };
+  body.style.position = "fixed";
+  body.style.top = `-${scrollY}px`;
+  body.style.width = "100%";
+  body.style.overflow = "hidden";
+  html.style.overflow = "hidden";
+}
+function unlockActivityExportPageScroll() {
+  if (!activityExportScrollState) return;
+  const state = activityExportScrollState;
+  const body = document.body;
+  const html = document.documentElement;
+  body.style.position = state.body.position;
+  body.style.top = state.body.top;
+  body.style.width = state.body.width;
+  body.style.overflow = state.body.overflow;
+  html.style.overflow = state.htmlOverflow;
+  activityExportScrollState = null;
+  window.scrollTo(0, state.scrollY);
+}
+function openActivityExportDialog() {
+  const dialog = $("activityExportDialog");
+  if (!dialog) return;
+  const selected = activitySelectedDate || localDay(new Date());
+  $("activityExportDate").value = dateToISO(selected);
+  activityExportStyle = "cards";
+  dialog.querySelectorAll("[data-export-style]").forEach(button => { const active = button.dataset.exportStyle === activityExportStyle; button.classList.toggle("active", active); button.setAttribute("aria-pressed", String(active)); });
+  renderActivityExportPreview();
+  lockActivityExportPageScroll();
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "");
+}
+function collectActivityExportStyles() {
+  let css = "";
+  for (const sheet of Array.from(document.styleSheets)) {
+    try { css += Array.from(sheet.cssRules).map(rule => rule.cssText).join("\n"); }
+    catch (error) { /* 跨域样式表无法读取时跳过；本地项目样式可正常内联。 */ }
+  }
+  return css;
+}
+async function renderActivityExportBlob() {
+  const source = $("activityExportPreview")?.querySelector(".activity-share-canvas");
+  if (!source) throw new Error("预览尚未生成");
+  if (typeof window.html2canvas !== "function") throw new Error("图片渲染组件未加载，请刷新页面后重试。");
+  if (document.fonts?.ready) await document.fonts.ready;
+  // 直接将预览 DOM 渲染为 Canvas，不再经过 SVG foreignObject 和手动拼接 CSS。
+  const rect = source.getBoundingClientRect();
+  const width = Math.max(280, Math.ceil(rect.width || source.scrollWidth || 360));
+  const height = Math.max(1, Math.ceil(source.scrollHeight || rect.height));
+  const canvas = await window.html2canvas(source, {
+    backgroundColor: null,
+    scale: 3,
+    width,
+    height,
+    windowWidth: Math.max(document.documentElement.clientWidth, width),
+    windowHeight: Math.max(document.documentElement.clientHeight, height),
+    useCORS: true,
+    allowTaint: false,
+    imageTimeout: 15000,
+    logging: false,
+    onclone: clonedDocument => {
+      const clonedSource = clonedDocument.querySelector(".activity-share-canvas");
+      if (!clonedSource) return;
+      clonedSource.style.width = `${width}px`;
+      clonedSource.style.minHeight = "0";
+      clonedSource.style.height = "auto";
+      clonedSource.style.boxSizing = "border-box";
+      clonedSource.style.overflow = "visible";
+    }
+  });
+  return await new Promise((resolve, reject) => {
+    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("无法生成 PNG 图片，请重试。")), "image/png");
+  });
+}
+$("activityExportOpenButton")?.addEventListener("click", openActivityExportDialog);
+$("activityExportCloseButton")?.addEventListener("click", () => $("activityExportDialog")?.close());
+$("activityExportDialog")?.addEventListener("close", unlockActivityExportPageScroll);
+$("activityExportDialog")?.addEventListener("click", event => { if (event.target === $("activityExportDialog")) $("activityExportDialog").close(); });
+$("activityExportDate")?.addEventListener("change", renderActivityExportPreview);
+$("activityExportDialog")?.addEventListener("click", event => {
+  const button = event.target.closest("[data-export-style]");
+  if (!button) return;
+  activityExportStyle = button.dataset.exportStyle;
+  $("activityExportDialog").querySelectorAll("[data-export-style]").forEach(item => { const active = item === button; item.classList.toggle("active", active); item.setAttribute("aria-pressed", String(active)); });
+  renderActivityExportPreview();
+});
+$("activityExportCopyButton")?.addEventListener("click", async () => {
+  const status = $("activityExportStatus");
+  try {
+    if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("当前浏览器不支持直接复制图片，请使用“保存图片”。");
+    const png = await renderActivityExportBlob();
+    await navigator.clipboard.write([new ClipboardItem({"image/png":png})]);
+    status.textContent = "图片已复制，可以直接粘贴分享。";
+  } catch (error) { status.textContent = error.message || "复制失败，请使用保存图片。"; }
+});
+$("activityExportDownloadButton")?.addEventListener("click", async () => {
+  const status = $("activityExportStatus");
+  try {
+    const png = await renderActivityExportBlob();
+    const url = URL.createObjectURL(png);
+    const link = document.createElement("a");
+    link.href = url; link.download = `导随记录_${dateToISO(getActivityExportDate())}.png`;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+    status.textContent = "图片已保存。";
+  } catch (error) { status.textContent = error.message || "图片保存失败。"; }
+});
 
 function renderStatistics() {
   if (!$("achievementGrid")) return;
@@ -3313,6 +3560,27 @@ function parsePluginJsonText(sourceText) {
   }
   return records;
 }
+async function readPluginTableFile(file) {
+  const extension = file.name.split(".").pop().toLowerCase();
+  if (extension === "json") return parsePluginJsonText(await file.text());
+  if (!/^(xlsx|xls|csv|ods|tsv)$/.test(extension)) throw new Error("不支持此类文件。");
+  try {
+    const workbook = XLSX.read(await file.arrayBuffer(), {type:"array"});
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    if (!sheet) throw new Error();
+    const rows = XLSX.utils.sheet_to_json(sheet, {header:1, defval:"", raw:true});
+    if (rows.length < 2) throw new Error();
+    const headers = rows[0].map(value => String(value ?? "").trim());
+    if (!headers.some(Boolean)) throw new Error();
+    return rows.slice(1).filter(row => row.some(value => value !== "" && value != null)).map(row => {
+      const record = {};
+      headers.forEach((header, index) => { if (header) record[header] = row[index] ?? ""; });
+      return record;
+    });
+  } catch (_) {
+    throw new Error("不支持此类文件或表格格式无法读取。");
+  }
+}
 function isEligiblePluginRecord(record) {
   return /随机任务\s*[:：]?\s*指导者任务/.test(String(record?.RouletteType ?? ""))
     && record?.IsCompleted !== false
@@ -3547,8 +3815,7 @@ async function prepareAutoImportForHandle(requestPermission = false) {
     return;
   }
   const file = await pluginJsonFileHandle.getFile();
-  if (!/\.json$/i.test(file.name)) throw new Error("所选文件不是 JSON 文件。");
-  const records = parsePluginJsonText(await file.text()).filter(isEligiblePluginRecord);
+  const records = (await readPluginTableFile(file)).filter(isEligiblePluginRecord);
   const history = await readAutoImportHistory();
   if (!history) {
     stopAutoImportMonitor();
@@ -3572,7 +3839,10 @@ $("choosePluginFileButton").addEventListener("click", async () => {
     return;
   }
   try {
-    const handles = await window.showOpenFilePicker({ id: "ff14-plugin-json", multiple: false });
+    const handles = await window.showOpenFilePicker({
+      id: "ff14-plugin-table",
+      multiple: false
+    });
     const handle = handles[0];
     if (!handle) return;
     stopAutoImportMonitor();
@@ -3709,7 +3979,7 @@ async function pollPluginJsonFile(forceRead = false) {
     const sourceText = await stableFile.text();
     autoImportLastForcedCheckAt = Date.now();
     let allRecords;
-    try { allRecords = parsePluginJsonText(sourceText); }
+    try { allRecords = await readPluginTableFile(stableFile); }
     catch (error) {
       setAutoImportStatus("插件文件可能尚未写入完成，稍后重试");
       return;

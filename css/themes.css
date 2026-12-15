@@ -1035,7 +1035,7 @@
   --role-btn-hover: #2b5885;
 }
 :root[data-theme="dark"] .record-history.card-view.role-color-enabled > .record-item[data-role="治疗"] {
-  --role-btn-bg: #205638;
+  --role-btn-bg: #255b3d;
   --role-btn-hover: #286a45;
 }
 :root[data-theme="dark"] .record-history.card-view.role-color-enabled > .record-item[data-role="DPS"] {
@@ -1260,6 +1260,18 @@
   stroke: #d8cbb3 !important;
   opacity: .62 !important;
 }
+/* 导出三段切换器沿用统计页滑块的主题配色。 */
+:root[data-theme="dark"] .activity-export-style-switch { --tab-active-bg:#45413a; background:var(--control); }
+:root[data-theme="light"] .activity-export-style-switch { --tab-active-bg:#4a3d32; background:#cbb58f !important; }
+:root[data-theme="light"] .activity-export-style-switch button.active { color:#ebd9ba !important; }
+:root[data-theme="white"] .activity-export-style-switch { --tab-active-bg:#555; background:#ddd !important; }
+:root[data-theme="white"] .activity-export-style-switch button { color:#555 !important; text-shadow:none !important; }
+:root[data-theme="white"] .activity-export-style-switch button.active { color:#fff !important; text-shadow:none !important; }
+:root[data-theme="white"] .activity-export-style-switch button:hover,
+:root[data-theme="white"] .activity-export-style-switch button:focus-visible { color:#555 !important; }
+:root[data-theme="white"] .activity-export-style-switch button.active:hover,
+:root[data-theme="white"] .activity-export-style-switch button.active:focus-visible { color:#fff !important; }
+
 /* 透明白主题：未选中滑块文字保持深灰，选中后才变白；不添加文字阴影 */
 :root[data-theme="white"] .activity-period-switch button,
 :root[data-theme="white"] .daily-trend-switch button {
@@ -1678,5 +1690,147 @@
   border-bottom: 0 !important;
   outline: 0 !important;
   background: transparent !important;
+  box-shadow: none !important;
+}
+
+
+/* 导出入口与日历图标：浅色主题使用深色描边，避免浅底浅图标。 */
+:root[data-theme="light"] .activity-export-open-button,
+:root[data-theme="white"] .activity-export-open-button { color:#3a2d22 !important; }
+:root[data-theme="light"] .calendar-button,
+:root[data-theme="white"] .calendar-button { background:#e0cba7 !important; color:#3a2d22 !important; }
+:root[data-theme="light"] .calendar-button:hover,
+:root[data-theme="white"] .calendar-button:hover { background:#d1bc98 !important; color:#2d241c !important; }
+
+/* 浅色与透明白主题的日历图标明确使用深色描边。 */
+:root[data-theme="light"] .calendar-button,
+:root[data-theme="white"] .calendar-button { color:#3a2d22 !important; }
+:root[data-theme="light"] .calendar-button svg,
+:root[data-theme="white"] .calendar-button svg { color:#3a2d22 !important; }
+:root[data-theme="light"] .calendar-button svg rect,
+:root[data-theme="light"] .calendar-button svg path,
+:root[data-theme="white"] .calendar-button svg rect,
+:root[data-theme="white"] .calendar-button svg path { stroke:#3a2d22 !important; }
+
+/* 导出记录图片弹窗：浅色与透明白主题下，日期选择器图标和关闭叉号使用深色。 */
+:root[data-theme="light"] #activityExportDate,
+:root[data-theme="white"] #activityExportDate {
+  color-scheme: light !important;
+}
+:root[data-theme="light"] #activityExportDate::-webkit-calendar-picker-indicator,
+:root[data-theme="white"] #activityExportDate::-webkit-calendar-picker-indicator {
+  filter: brightness(.28) saturate(.8) !important;
+  opacity: .9 !important;
+}
+:root[data-theme="light"] #activityExportCloseButton,
+:root[data-theme="white"] #activityExportCloseButton {
+  color: #3a2d22 !important;
+  -webkit-text-fill-color: #3a2d22 !important;
+}
+
+/* 浅色主题下，导出预览外围使用与浅色控件相同的浅底色。 */
+:root[data-theme="light"] .activity-export-preview-wrap {
+  background:var(--panel-raised) !important;
+}
+
+/* 导出图片：第三种副本类型文字与第四种统一使用卡片浅金色。 */
+.activity-export-strips.role-color-enabled .activity-export-strip-type {
+  color: #ffe2a0 !important;
+  border-color: #ffe2a0 !important;
+}
+
+/* 浅色主题：主页面职能卡片保持原样；仅导出/保存图片职能卡片提高亮度与饱和度。 */
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  background: linear-gradient(145deg,#2b6091 0%,#24558a 58%,#214c7e 100%) !important;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  background: linear-gradient(145deg,#328358 0%,#28714b 58%,#256341 100%) !important;
+}
+:root[data-theme="light"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  background: linear-gradient(145deg,#a54c54 0%,#854048 58%,#793840 100%) !important;
+}
+:root[data-theme="light"] .activity-export-strips.role-color-enabled .activity-export-strip.role-tank,
+:root[data-theme="light"] .activity-export-full-cards.role-color-enabled .record-item[data-role="坦克"],
+:root[data-theme="light"] .activity-export-complete-list.role-color-enabled .activity-export-complete-card.role-tank {
+  background: #2b5f96 !important;
+}
+:root[data-theme="light"] .activity-export-strips.role-color-enabled .activity-export-strip.role-healer,
+:root[data-theme="light"] .activity-export-full-cards.role-color-enabled .record-item[data-role="治疗"],
+:root[data-theme="light"] .activity-export-complete-list.role-color-enabled .activity-export-complete-card.role-healer {
+  background: #327d55 !important;
+}
+:root[data-theme="light"] .activity-export-strips.role-color-enabled .activity-export-strip.role-dps,
+:root[data-theme="light"] .activity-export-full-cards.role-color-enabled .record-item[data-role="DPS"],
+:root[data-theme="light"] .activity-export-complete-list.role-color-enabled .activity-export-complete-card.role-dps {
+  background: #93464f !important;
+}
+
+/* 透明白主题：在原有颜色基础上明显提高饱和度，保持明度与色相，用于主页面与导出/保存图片。 */
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="坦克"] {
+  background: linear-gradient(145deg,#306da5 0%,#2b619e 58%,#285993 100%) !important;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="治疗"] {
+  background: linear-gradient(145deg,#359964 0%,#2f8658 58%,#2d794e 100%) !important;
+}
+:root[data-theme="white"] .record-history.card-view.role-color-enabled .record-item[data-role="DPS"] {
+  background: linear-gradient(145deg,#bc4a53 0%,#9e404a 58%,#913b45 100%) !important;
+}
+:root[data-theme="white"] .activity-export-strips.role-color-enabled .activity-export-strip.role-tank,
+:root[data-theme="white"] .activity-export-full-cards.role-color-enabled .record-item[data-role="坦克"],
+:root[data-theme="white"] .activity-export-complete-list.role-color-enabled .activity-export-complete-card.role-tank {
+  background: #2b619e !important;
+}
+:root[data-theme="white"] .activity-export-strips.role-color-enabled .activity-export-strip.role-healer,
+:root[data-theme="white"] .activity-export-full-cards.role-color-enabled .record-item[data-role="治疗"],
+:root[data-theme="white"] .activity-export-complete-list.role-color-enabled .activity-export-complete-card.role-healer {
+  background: #2f8658 !important;
+}
+:root[data-theme="white"] .activity-export-strips.role-color-enabled .activity-export-strip.role-dps,
+:root[data-theme="white"] .activity-export-full-cards.role-color-enabled .record-item[data-role="DPS"],
+:root[data-theme="white"] .activity-export-complete-list.role-color-enabled .activity-export-complete-card.role-dps {
+  background: #9e404a !important;
+}
+
+/* 浅色主题未着色主页面卡片恢复主题原始背景色，不跟随导出图片的底色调整。 */
+:root[data-theme="light"] .record-history.card-view:not(.role-color-enabled) > .record-item,
+:root[data-theme="light"] .record-history.card-view.role-color-enabled > .record-item[data-role=""] {
+  background: #e0cba7 !important;
+}
+
+/* 第三种导出样式：未开启职能着色时，副本类型恢复主题常规字色。 */
+.activity-export-strips:not(.role-color-enabled) .activity-export-strip-type {
+  color: var(--muted) !important;
+  border-color: var(--border) !important;
+}
+
+/* 浅色主题导出图片未着色卡片：以实际底色 #E0CBA7 为基准，轻微提亮；不影响主页面卡片。 */
+:root[data-theme="light"] .activity-export-strips:not(.role-color-enabled) .activity-export-strip,
+:root[data-theme="light"] .activity-export-full-cards:not(.role-color-enabled) .record-item,
+:root[data-theme="light"] .activity-export-complete-list:not(.role-color-enabled) .activity-export-complete-card {
+  background: #e5d2b0 !important;
+}
+:root[data-theme="white"] .activity-export-strips:not(.role-color-enabled) .activity-export-strip,
+:root[data-theme="white"] .activity-export-full-cards:not(.role-color-enabled) .record-item,
+:root[data-theme="white"] .activity-export-complete-list:not(.role-color-enabled) .activity-export-complete-card {
+  background: rgba(235,235,235,.58) !important;
+}
+
+/* 浅色主题导出入口：仅鼠标悬停时使用金色强调；常态保持原样。 */
+:root[data-theme="light"] .activity-export-open-button:hover {
+  color: #8a5b16 !important;
+  background: #f2dfb5 !important;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+
+/* 浅色主题：仅主页面新增记录区域的“保存”按钮在获得焦点时不显示深色底。
+   不影响导出弹窗按钮，也不改变主页面按钮常态样式。 */
+:root[data-theme="light"] #saveRecordButton:focus,
+:root[data-theme="light"] #saveRecordButton:focus-visible {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
   box-shadow: none !important;
 }

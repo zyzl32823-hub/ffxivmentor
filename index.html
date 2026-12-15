@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="css/hollow-number-icons.css">
   <script src="vendor/xlsx.full.min.js"></script>
   <script defer src="js/excel.js"></script>
+  <script defer src="vendor/html2canvas.min.js"></script>
   <script defer src="js/main.js"></script>
   <script defer src="js/hollow-number-icons.js"></script>
 
@@ -183,6 +184,11 @@
             <div class="activity-controls"><select id="activityDayPreset" aria-label="选择日期"><option value="today">今日</option><option value="yesterday">昨日</option><option value="custom">指定日期</option></select><input id="activityCustomDate" type="date" aria-label="指定统计日期" hidden></div>
             <div id="dailyTrendChart" class="daily-trend-chart"></div>
           </div>
+          <div class="activity-export-trigger-row">
+            <button type="button" id="activityExportOpenButton" class="activity-export-open-button" aria-label="导出当日记录图片" title="导出当日记录图片">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h12l3.5 3.5v13.5H3.5V3.5H5Z"/><path d="M7 3.5v6h10v-6M7 20.5v-7h10v7M8.5 6h2"/></svg>
+            </button>
+          </div>
         </article>
       </section>
       <div id="recordHistory" class="record-history"><p class="empty-history">连接项目文件夹后，这里会显示 Excel 中的导随记录。</p></div>
@@ -292,8 +298,23 @@
       <span id="imageViewerIndex" class="image-viewer-index"></span>
     </div>
   </div>
+  <dialog id="activityExportDialog" class="activity-export-dialog" aria-labelledby="activityExportTitle">
+    <div class="activity-export-shell">
+      <header class="activity-export-header"><div><h2 id="activityExportTitle">导出记录图片</h2></div><button type="button" id="activityExportCloseButton" class="activity-export-close" aria-label="关闭">×</button></header>
+      <div class="activity-export-controls">
+        <label class="activity-export-date-label">导出日期<input type="date" id="activityExportDate"></label>
+        <div class="activity-export-style-switch" role="group" aria-label="图片样式">
+          <button type="button" data-export-style="cards" class="active" aria-label="小卡片" title="小卡片" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg></button>
+          <button type="button" data-export-style="bars" aria-label="条形统计" title="条形统计" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><path d="M3 6h11M3 12h7M3 18h15" stroke-width="2.6"/></svg></button>
+          <button type="button" data-export-style="details" aria-label="卡片" title="卡片" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="3.5" rx=".7"/><rect x="3.5" y="10.25" width="17" height="3.5" rx=".7"/><rect x="3.5" y="16.5" width="17" height="3.5" rx=".7"/></svg></button>
+          <button type="button" data-export-style="full" aria-label="完整卡片" title="完整卡片" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2.5" width="18" height="19" rx="1.2"/><path d="M6.5 7h11M6.5 11h7M6.5 15h11M6.5 18h8"/></svg></button>
+        </div>
+      </div>
+      <div class="activity-export-preview-wrap"><div id="activityExportPreview" class="activity-export-preview" aria-live="polite"></div></div>
+      <footer class="activity-export-footer"><span id="activityExportStatus" role="status"></span><div><button type="button" id="activityExportCopyButton">复制图片</button><button type="button" id="activityExportDownloadButton" class="secondary-button">保存图片</button></div></footer>
+    </div>
+  </dialog>
   <script>
-    // 主题偏好独立保存，不影响 Excel 数据。
     (() => {
       const root=document.documentElement, trigger=document.getElementById("themeMenuButton"), menu=document.getElementById("themeMenu");
       const setTheme=value=>{ if (!["dark","light","white"].includes(value)) return; root.dataset.theme=value; try{localStorage.setItem("ff14DiaryTheme",value);}catch(_){} menu.querySelectorAll("[data-theme-choice]").forEach(b=>b.classList.toggle("active",b.dataset.themeChoice===value)); };
