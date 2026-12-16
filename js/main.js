@@ -1858,8 +1858,10 @@ window.addEventListener("resize", updateActivityPieSize, { passive: true });
 function renderDailyTrend(records) {
   const exportOpenButton = $("activityExportOpenButton");
   const exportTriggerRow = exportOpenButton?.closest(".activity-export-trigger-row");
-  if (exportOpenButton) exportOpenButton.hidden = activityPeriod !== "day";
-  if (exportTriggerRow) exportTriggerRow.hidden = activityPeriod !== "day";
+  const activityContentCollapsed = Boolean($("activityCollapsibleContent")?.hidden);
+  const hideDailyExportButton = activityPeriod !== "day" || activityContentCollapsed;
+  if (exportOpenButton) exportOpenButton.hidden = hideDailyExportButton;
+  if (exportTriggerRow) exportTriggerRow.hidden = hideDailyExportButton;
   const today=localDay(new Date()), preset=$("activityDayPreset"), custom=$("activityCustomDate");
   if(activityPeriod==="day"){
     const value=preset?.value||"today";
@@ -1999,6 +2001,13 @@ $("activityCollapseButton")?.addEventListener("click",()=>{
   content.hidden=expanded;
   const chartToolbar=$("activityChartToolbar");
   if(chartToolbar) chartToolbar.hidden=expanded;
+  const exportButton=$("activityExportOpenButton");
+  const exportRow=exportButton?.closest(".activity-export-trigger-row") || document.querySelector(".activity-export-trigger-row");
+  const hideExportButton=activityPeriod!=="day" || content.hidden;
+  if(exportButton) exportButton.hidden=hideExportButton;
+  if(exportRow) exportRow.hidden=hideExportButton;
+  const card=content.closest(".daily-trend-card");
+  if(card) card.classList.toggle("is-collapsed",expanded);
 });
 $("topDutiesExpandButton")?.addEventListener("click",()=>{
   topDutiesExpanded=!topDutiesExpanded;
@@ -2087,40 +2096,20 @@ async function renderActivityExportPreview() {
     <main class="activity-share-content">${content}</main>
     <footer class="activity-share-footer"><span>个人导随记录</span><span>${escapeActivityText(iso)}</span></footer>
   </section>`;
-  // 将导出图片中的所有非 data: 图片资源内嵌为 data URL。
-  // 仅处理 blob: 会漏掉预设表情包等普通 URL 图片；这些跨源图片进入 SVG/Canvas 后会污染画布，
-  // 最终在 toBlob() 时触发 “Tainted canvases may not be exported”。
+  // 将表情包和记录图片转成 data URL，确保 SVG/Canvas 导出时不引用 blob 外部资源。
   const exportImages = [...host.querySelectorAll(".activity-share-canvas img")];
-  const failedExportImages = [];
   await Promise.all(exportImages.map(async img => {
-    const src = img.getAttribute("src") || img.src || "";
-    if (!src || /^data:/i.test(src)) return;
+    const src = img.getAttribute("src") || "";
+    if (!src.startsWith("blob:")) return;
     try {
-      const response = await fetch(src, { mode: "cors", credentials: "same-origin" });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const blob = await response.blob();
-      const dataUrl = await new Promise((resolve,reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(reader.error || new Error("图片读取失败"));
-        reader.readAsDataURL(blob);
+      const blob = await (await fetch(src)).blob();
+      img.src = await new Promise((resolve,reject) => {
+        const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(blob);
       });
-      img.src = dataUrl;
-      await img.decode();
-    } catch (error) {
-      failedExportImages.push(src);
-      img.remove();
-      console.warn("导出图片资源无法内嵌，已跳过该图片：", src, error);
-    }
+    } catch (error) { img.remove(); }
   }));
-  // 确保剩余图片全部解码完成后再生成预览，避免 SVG 截图时资源尚未就绪。
-  await Promise.all([...host.querySelectorAll(".activity-share-canvas img")].map(img =>
-    img.decode().catch(error => { console.warn("导出图片解码失败：", img.src, error); img.remove(); })
-  ));
   const status = $("activityExportStatus");
-  if (status) status.textContent = failedExportImages.length
-    ? `共 ${total} 条记录；${failedExportImages.length} 张图片因无法读取而未纳入导出`
-    : (total ? `共 ${total} 条记录` : "暂无记录，仍可导出空白日期卡片");
+  if (status) status.textContent = total ? `共 ${total} 条记录` : "暂无记录，仍可导出空白日期卡片";
 }
 let activityExportScrollState = null;
 function lockActivityExportPageScroll() {
@@ -2175,36 +2164,37 @@ function collectActivityExportStyles() {
 async function renderActivityExportBlob() {
   const source = $("activityExportPreview")?.querySelector(".activity-share-canvas");
   if (!source) throw new Error("预览尚未生成");
-  if (typeof window.html2canvas !== "function") throw new Error("图片渲染组件未加载，请刷新页面后重试。");
   if (document.fonts?.ready) await document.fonts.ready;
-  // 直接将预览 DOM 渲染为 Canvas，不再经过 SVG foreignObject 和手动拼接 CSS。
-  const rect = source.getBoundingClientRect();
-  const width = Math.max(280, Math.ceil(rect.width || source.scrollWidth || 360));
-  const height = Math.max(1, Math.ceil(source.scrollHeight || rect.height));
-  const canvas = await window.html2canvas(source, {
-    backgroundColor: null,
-    scale: 3,
-    width,
-    height,
-    windowWidth: Math.max(document.documentElement.clientWidth, width),
-    windowHeight: Math.max(document.documentElement.clientHeight, height),
-    useCORS: true,
-    allowTaint: false,
-    imageTimeout: 15000,
-    logging: false,
-    onclone: clonedDocument => {
-      const clonedSource = clonedDocument.querySelector(".activity-share-canvas");
-      if (!clonedSource) return;
-      clonedSource.style.width = `${width}px`;
-      clonedSource.style.minHeight = "0";
-      clonedSource.style.height = "auto";
-      clonedSource.style.boxSizing = "border-box";
-      clonedSource.style.overflow = "visible";
-    }
+  const exportWidth = Math.max(280, Math.ceil(source.clientWidth || 360));
+  const exportHeight = Math.max(1, Math.ceil(source.scrollHeight));
+  const clone = source.cloneNode(true);
+  clone.style.width = `${exportWidth}px`;
+  clone.style.minHeight = "0";
+  clone.style.height = "auto";
+  clone.style.boxSizing = "border-box";
+  clone.style.fontFamily = getComputedStyle(document.body).fontFamily;
+  const rootStyle = getComputedStyle(document.documentElement);
+  ["--panel", "--panel-raised", "--text", "--muted", "--border", "--gold", "--gold-bright", "--gold-dark", "--control", "--page-bg"].forEach(name => {
+    const value = rootStyle.getPropertyValue(name);
+    if (value) clone.style.setProperty(name, value.trim());
   });
-  return await new Promise((resolve, reject) => {
-    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("无法生成 PNG 图片，请重试。")), "image/png");
+  // 导出 SVG 不能引用 file:// / http(s) 外部资源，否则绘制到 Canvas 后会污染画布，导致 toBlob 被浏览器拒绝。
+  // 导出卡片本身使用纯 CSS 与内联 SVG；保留 data: 资源，剔除其余外部 url() 引用。
+  const css = collectActivityExportStyles().replace(/url\((['\"]?)(.*?)\1\)/gi, (match, quote, path) => {
+    const value = String(path || "").trim();
+    return /^(data:|#)/i.test(value) ? match : "none";
   });
+  const markup = new XMLSerializer().serializeToString(clone);
+  const escapedCss = css.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="${exportWidth}" height="${exportHeight}" viewBox="0 0 ${exportWidth} ${exportHeight}"><foreignObject x="0" y="0" width="${exportWidth}" height="${exportHeight}"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${exportWidth}px;height:${exportHeight}px;overflow:visible;margin:0;padding:0"><style>${escapedCss}</style>${markup}</div></foreignObject></svg>`;
+  const url = URL.createObjectURL(new Blob([svg], {type:"image/svg+xml;charset=utf-8"}));
+  try {
+    const image = new Image(); image.decoding = "async"; image.src = url;
+    await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error("图片渲染失败，请尝试保存图片"));});
+    const canvas = document.createElement("canvas"); canvas.width = exportWidth * 3; canvas.height = exportHeight * 3;
+    const context = canvas.getContext("2d"); context.drawImage(image,0,0,canvas.width,canvas.height);
+    return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("无法生成 PNG 图片")),"image/png"));
+  } finally { URL.revokeObjectURL(url); }
 }
 $("activityExportOpenButton")?.addEventListener("click", openActivityExportDialog);
 $("activityExportCloseButton")?.addEventListener("click", () => $("activityExportDialog")?.close());
@@ -3560,27 +3550,6 @@ function parsePluginJsonText(sourceText) {
   }
   return records;
 }
-async function readPluginTableFile(file) {
-  const extension = file.name.split(".").pop().toLowerCase();
-  if (extension === "json") return parsePluginJsonText(await file.text());
-  if (!/^(xlsx|xls|csv|ods|tsv)$/.test(extension)) throw new Error("不支持此类文件。");
-  try {
-    const workbook = XLSX.read(await file.arrayBuffer(), {type:"array"});
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
-    if (!sheet) throw new Error();
-    const rows = XLSX.utils.sheet_to_json(sheet, {header:1, defval:"", raw:true});
-    if (rows.length < 2) throw new Error();
-    const headers = rows[0].map(value => String(value ?? "").trim());
-    if (!headers.some(Boolean)) throw new Error();
-    return rows.slice(1).filter(row => row.some(value => value !== "" && value != null)).map(row => {
-      const record = {};
-      headers.forEach((header, index) => { if (header) record[header] = row[index] ?? ""; });
-      return record;
-    });
-  } catch (_) {
-    throw new Error("不支持此类文件或表格格式无法读取。");
-  }
-}
 function isEligiblePluginRecord(record) {
   return /随机任务\s*[:：]?\s*指导者任务/.test(String(record?.RouletteType ?? ""))
     && record?.IsCompleted !== false
@@ -3815,7 +3784,8 @@ async function prepareAutoImportForHandle(requestPermission = false) {
     return;
   }
   const file = await pluginJsonFileHandle.getFile();
-  const records = (await readPluginTableFile(file)).filter(isEligiblePluginRecord);
+  if (!/\.json$/i.test(file.name)) throw new Error("所选文件不是 JSON 文件。");
+  const records = parsePluginJsonText(await file.text()).filter(isEligiblePluginRecord);
   const history = await readAutoImportHistory();
   if (!history) {
     stopAutoImportMonitor();
@@ -3839,10 +3809,7 @@ $("choosePluginFileButton").addEventListener("click", async () => {
     return;
   }
   try {
-    const handles = await window.showOpenFilePicker({
-      id: "ff14-plugin-table",
-      multiple: false
-    });
+    const handles = await window.showOpenFilePicker({ id: "ff14-plugin-json", multiple: false });
     const handle = handles[0];
     if (!handle) return;
     stopAutoImportMonitor();
@@ -3979,7 +3946,7 @@ async function pollPluginJsonFile(forceRead = false) {
     const sourceText = await stableFile.text();
     autoImportLastForcedCheckAt = Date.now();
     let allRecords;
-    try { allRecords = await readPluginTableFile(stableFile); }
+    try { allRecords = parsePluginJsonText(sourceText); }
     catch (error) {
       setAutoImportStatus("插件文件可能尚未写入完成，稍后重试");
       return;
