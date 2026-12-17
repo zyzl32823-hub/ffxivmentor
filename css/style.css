@@ -6076,8 +6076,9 @@ body.import-dialog-open {
 .activity-share-canvas { display:flex; flex-direction:column; width:100%; min-height:0; padding:25px 22px 18px; box-sizing:border-box; overflow:hidden; background:var(--page-bg,var(--panel)); color:var(--text); font-family:inherit; }
 .activity-share-heading { position:relative; padding:5px 0 18px; border-bottom:1px solid var(--border); text-align:center; }
 .activity-share-kicker { color:var(--muted); font-size:8px; letter-spacing:2px; }
-/* 导出记录图片标题：直接使用各主题主页面“以往的导随记录”标题色。 */
-.activity-share-canvas[data-theme="dark"] .activity-share-heading > h3 { margin:8px 0 3px; color:#c6aa75 !important; font-size:24px; letter-spacing:3px; }
+/* 导出记录图片标题：所有主题统一字号与字距，仅文字颜色随主题变化。 */
+.activity-share-heading > h3 { margin:8px 0 3px; font-size:24px; letter-spacing:3px; }
+.activity-share-canvas[data-theme="dark"] .activity-share-heading > h3 { color:#c6aa75 !important; }
 .activity-share-canvas[data-theme="light"] .activity-share-heading > h3 { color:#8b6735 !important; }
 .activity-share-canvas[data-theme="white"] .activity-share-heading > h3 { color:#967b36 !important; }
 .activity-share-heading>p { margin:0; color:var(--muted); font-size:12px; }
