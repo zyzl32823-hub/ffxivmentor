@@ -213,7 +213,15 @@ p {
   line-height: 1.6;
   white-space: normal;
 }
-/* 下载项目文件夹：与自动上传说明相同，使用按钮所在容器的相对定位。 */
+/* 下载项目文件夹：打开时提升整个管理面板的层级，避免后面的新增记录面板盖住弹窗。 */
+.management-panel:has(.project-download-open) {
+  position: relative;
+  z-index: 10000;
+}
+.auto-upload-help-wrap.project-download-open {
+  position: relative;
+  z-index: 10001;
+}
 .project-download-wrap {
   position: relative;
   display: inline-flex;
@@ -221,7 +229,7 @@ p {
 }
 .project-download-popover {
   position: absolute;
-  z-index: 30;
+  z-index: 10001;
   top: calc(100% + 8px);
   left: 0;
   width: min(280px, calc(100vw - 48px));

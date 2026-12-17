@@ -3480,23 +3480,24 @@ const AUTO_IMPORT_INTERVAL = 2500;
 
 const downloadProjectButton = $("downloadProjectButton");
 const projectDownloadDialog = $("projectDownloadDialog");
+const projectDownloadWrap = downloadProjectButton.closest(".project-download-wrap");
+const autoUploadHelpWrap = downloadProjectButton.closest(".auto-upload-help-wrap");
+const setProjectDownloadOpen = (open) => {
+  projectDownloadDialog.hidden = !open;
+  downloadProjectButton.setAttribute("aria-expanded", String(open));
+  autoUploadHelpWrap.classList.toggle("project-download-open", open);
+};
 downloadProjectButton.addEventListener("click", (event) => {
   event.stopPropagation();
-  const willShow = projectDownloadDialog.hidden;
-  projectDownloadDialog.hidden = !willShow;
-  downloadProjectButton.setAttribute("aria-expanded", String(willShow));
+  setProjectDownloadOpen(projectDownloadDialog.hidden);
 });
 projectDownloadDialog.addEventListener("click", (event) => event.stopPropagation());
 document.addEventListener("click", (event) => {
-  if (!event.target.closest(".project-download-wrap")) {
-    projectDownloadDialog.hidden = true;
-    downloadProjectButton.setAttribute("aria-expanded", "false");
-  }
+  if (!event.target.closest(".project-download-wrap")) setProjectDownloadOpen(false);
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !projectDownloadDialog.hidden) {
-    projectDownloadDialog.hidden = true;
-    downloadProjectButton.setAttribute("aria-expanded", "false");
+    setProjectDownloadOpen(false);
     downloadProjectButton.focus();
   }
 });

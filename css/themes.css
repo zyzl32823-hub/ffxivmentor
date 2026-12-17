@@ -1815,13 +1815,19 @@
   background: rgba(235,235,235,.58) !important;
 }
 
-/* 浅色主题导出入口：仅鼠标悬停时使用金色强调；常态保持原样。 */
-:root[data-theme="light"] .activity-export-open-button:hover {
-  color: #8a5b16 !important;
-  background: #f2dfb5 !important;
-  border: 0 !important;
-  outline: none !important;
+/* 浅色主题导出/保存入口：常态、悬停、按下和焦点状态都不添加背景色。 */
+:root[data-theme="light"] .activity-export-open-button,
+:root[data-theme="light"] .activity-export-open-button:hover,
+:root[data-theme="light"] .activity-export-open-button:active,
+:root[data-theme="light"] .activity-export-open-button:focus,
+:root[data-theme="light"] .activity-export-open-button:focus-visible {
+  background: transparent !important;
+  background-color: transparent !important;
   box-shadow: none !important;
+}
+:root[data-theme="light"] .activity-export-open-button:focus,
+:root[data-theme="light"] .activity-export-open-button:focus-visible {
+  outline: none !important;
 }
 
 
@@ -1833,4 +1839,56 @@
   background-color: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
+}
+
+
+/* 下载项目文件夹按钮：明确使用各主题的可读配色，避免被通用按钮规则覆盖。 */
+:root[data-theme="light"] .management-panel .actions #downloadProjectButton {
+  background: #4a3d32 !important;
+  color: #ebd9ba !important;
+}
+:root[data-theme="light"] .management-panel .actions #downloadProjectButton:hover {
+  background: #65513d !important;
+  color: #fff0d2 !important;
+}
+:root[data-theme="white"] .management-panel .actions #downloadProjectButton {
+  background: #ccc !important;
+  color: #333 !important;
+}
+:root[data-theme="white"] .management-panel .actions #downloadProjectButton:hover {
+  background: #bcbcbc !important;
+  color: #222 !important;
+}
+
+
+/* 下载项目文件夹弹窗：明确恢复两条下载链接的按钮外观。 */
+:root[data-theme="light"] #projectDownloadDialog .project-download-links {
+  display: grid !important;
+  gap: 7px !important;
+}
+:root[data-theme="light"] #projectDownloadDialog .project-download-links > a,
+:root[data-theme="light"] #projectDownloadDialog .project-download-links > a:visited {
+  display: block !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-height: 36px !important;
+  padding: 9px 12px !important;
+  border: 0 !important;
+  border-radius: 4px !important;
+  background: #ead8b7 !important;
+  color: #493b2d !important;
+  text-decoration: none !important;
+  font-size: 13px !important;
+  line-height: 1.4 !important;
+  font-weight: 600 !important;
+}
+:root[data-theme="light"] #projectDownloadDialog .project-download-links > a:hover,
+:root[data-theme="light"] #projectDownloadDialog .project-download-links > a:focus-visible {
+  background: #d9c39b !important;
+  color: #302419 !important;
+  border: 0 !important;
+  text-decoration: none !important;
+}
+:root[data-theme="light"] #projectDownloadDialog .project-download-password {
+  color: #6d5b48 !important;
 }
