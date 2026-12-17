@@ -213,6 +213,31 @@ p {
   line-height: 1.6;
   white-space: normal;
 }
+/* 下载项目文件夹：与自动上传说明相同，使用按钮所在容器的相对定位。 */
+.project-download-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.project-download-popover {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(280px, calc(100vw - 48px));
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 5px 18px rgb(0 0 0 / 22%);
+}
+.project-download-popover[hidden] { display: none !important; }
+.project-download-title { display: block; margin: 0 0 10px; color: var(--text); font-size: 14px; font-weight: 600; }
+.project-download-links { display: grid; gap: 7px; }
+.project-download-links a { display: block; padding: 8px 10px; border-radius: 4px; background: var(--control); color: var(--text); text-decoration: none; font-size: 13px; }
+.project-download-links a:hover { background: var(--control-hover); color: var(--gold); }
+.project-download-password { color: var(--muted); font-size: 12px; font-weight: 400; }
 .auto-upload-help-popup[hidden] {
   display: none !important;
 }
@@ -486,12 +511,6 @@ textarea {
   margin: 0;
   padding: 0;
   background: transparent;
-}
-/* 副本候选列表与输入框左侧宽度一致，右侧为“波”快捷按钮预留空间。 */
-.duty-field .match-result {
-  right: 37px;
-  width: auto;
-  max-width: calc(100% - 37px);
 }
 .match-result[hidden], .duty-selected[hidden] {
   display: none !important;
@@ -5562,12 +5581,6 @@ select option {
 .activity-collapsible-content[hidden] {
   display: none !important;
 }
-.daily-trend-card.is-collapsed {
-  padding-bottom: 10px;
-}
-.daily-trend-card.is-collapsed .activity-topline {
-  margin-bottom: 0;
-}
 .top-duties-controls {
   gap: 12px;
   flex-wrap: wrap;
@@ -6076,11 +6089,8 @@ body.import-dialog-open {
 .activity-share-canvas { display:flex; flex-direction:column; width:100%; min-height:0; padding:25px 22px 18px; box-sizing:border-box; overflow:hidden; background:var(--page-bg,var(--panel)); color:var(--text); font-family:inherit; }
 .activity-share-heading { position:relative; padding:5px 0 18px; border-bottom:1px solid var(--border); text-align:center; }
 .activity-share-kicker { color:var(--muted); font-size:8px; letter-spacing:2px; }
-/* 导出记录图片标题：所有主题统一字号与字距，仅文字颜色随主题变化。 */
-.activity-share-heading > h3 { margin:8px 0 3px; font-size:24px; letter-spacing:3px; }
-.activity-share-canvas[data-theme="dark"] .activity-share-heading > h3 { color:#c6aa75 !important; }
-.activity-share-canvas[data-theme="light"] .activity-share-heading > h3 { color:#8b6735 !important; }
-.activity-share-canvas[data-theme="white"] .activity-share-heading > h3 { color:#967b36 !important; }
+/* 主页面“以往的导随记录”使用 h2 { color: var(--gold) }，导出标题直接使用同一主题色。 */
+.activity-share-heading > h3 { margin:8px 0 3px; color:var(--gold) !important; font-size:24px; letter-spacing:3px; }
 .activity-share-heading>p { margin:0; color:var(--muted); font-size:12px; }
 .activity-share-total { display:flex; align-items:baseline; justify-content:center; gap:5px; margin-top:14px; color:var(--gold-bright); }
 .activity-share-total strong { font-size:42px; line-height:1; font-variant-numeric:tabular-nums; }

@@ -1858,10 +1858,8 @@ window.addEventListener("resize", updateActivityPieSize, { passive: true });
 function renderDailyTrend(records) {
   const exportOpenButton = $("activityExportOpenButton");
   const exportTriggerRow = exportOpenButton?.closest(".activity-export-trigger-row");
-  const activityContentCollapsed = Boolean($("activityCollapsibleContent")?.hidden);
-  const hideDailyExportButton = activityPeriod !== "day" || activityContentCollapsed;
-  if (exportOpenButton) exportOpenButton.hidden = hideDailyExportButton;
-  if (exportTriggerRow) exportTriggerRow.hidden = hideDailyExportButton;
+  if (exportOpenButton) exportOpenButton.hidden = activityPeriod !== "day";
+  if (exportTriggerRow) exportTriggerRow.hidden = activityPeriod !== "day";
   const today=localDay(new Date()), preset=$("activityDayPreset"), custom=$("activityCustomDate");
   if(activityPeriod==="day"){
     const value=preset?.value||"today";
@@ -2001,13 +1999,6 @@ $("activityCollapseButton")?.addEventListener("click",()=>{
   content.hidden=expanded;
   const chartToolbar=$("activityChartToolbar");
   if(chartToolbar) chartToolbar.hidden=expanded;
-  const exportButton=$("activityExportOpenButton");
-  const exportRow=exportButton?.closest(".activity-export-trigger-row") || document.querySelector(".activity-export-trigger-row");
-  const hideExportButton=activityPeriod!=="day" || content.hidden;
-  if(exportButton) exportButton.hidden=hideExportButton;
-  if(exportRow) exportRow.hidden=hideExportButton;
-  const card=content.closest(".daily-trend-card");
-  if(card) card.classList.toggle("is-collapsed",expanded);
 });
 $("topDutiesExpandButton")?.addEventListener("click",()=>{
   topDutiesExpanded=!topDutiesExpanded;
@@ -2096,6 +2087,14 @@ async function renderActivityExportPreview() {
     <main class="activity-share-content">${content}</main>
     <footer class="activity-share-footer"><span>个人导随记录</span><span>${escapeActivityText(iso)}</span></footer>
   </section>`;
+  // 直接读取主页面“以往的导随记录”标题的最终计算颜色，并写入导出标题行内样式。
+  // 行内 important 会随 DOM 克隆进入 SVG/PNG，避免导出时主题变量或 CSS 级联导致颜色丢失。
+  const mainHistoryHeading = document.querySelector("#historySection .history-heading h2");
+  const exportHeading = host.querySelector(".activity-share-heading > h3");
+  if (mainHistoryHeading && exportHeading) {
+    const actualHeadingColor = getComputedStyle(mainHistoryHeading).color;
+    exportHeading.style.setProperty("color", actualHeadingColor, "important");
+  }
   // 将表情包和记录图片转成 data URL，确保 SVG/Canvas 导出时不引用 blob 外部资源。
   const exportImages = [...host.querySelectorAll(".activity-share-canvas img")];
   await Promise.all(exportImages.map(async img => {
@@ -3478,6 +3477,29 @@ let autoImportLastForcedCheckAt = 0;
 let autoImportGeneration = 0;
 let autoImportInitCandidates = [];
 const AUTO_IMPORT_INTERVAL = 2500;
+
+const downloadProjectButton = $("downloadProjectButton");
+const projectDownloadDialog = $("projectDownloadDialog");
+downloadProjectButton.addEventListener("click", (event) => {
+  event.stopPropagation();
+  const willShow = projectDownloadDialog.hidden;
+  projectDownloadDialog.hidden = !willShow;
+  downloadProjectButton.setAttribute("aria-expanded", String(willShow));
+});
+projectDownloadDialog.addEventListener("click", (event) => event.stopPropagation());
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".project-download-wrap")) {
+    projectDownloadDialog.hidden = true;
+    downloadProjectButton.setAttribute("aria-expanded", "false");
+  }
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !projectDownloadDialog.hidden) {
+    projectDownloadDialog.hidden = true;
+    downloadProjectButton.setAttribute("aria-expanded", "false");
+    downloadProjectButton.focus();
+  }
+});
 
 $("autoUploadTestButton").addEventListener("click", () => {
   const button = $("autoUploadTestButton");
